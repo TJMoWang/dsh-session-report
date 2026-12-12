@@ -4,16 +4,26 @@
 
 Did the agent read new lines, see an edit, or retrieve the same text again? Open one local session log and the viewer detects its format automatically.
 
-**Local Preview 2** adds a DSH file ranking and experimental activity reports for Codex and Claude Code. The [public Preview 1 viewer](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.1) covers the DeepSeek Harness v4 timeline and reread details only.
+**[Download the Preview 2 viewer](https://github.com/TJMoWang/dsh-session-report/releases/download/v0.1.0-preview.2/dsh-session-report-viewer.zip)** · [Release notes, source and checksums](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.2) · [Share demo feedback](https://github.com/TJMoWang/dsh-session-report/issues/new?title=%5BPreview%202%5D%20Demo%20feedback&body=This%20issue%20will%20be%20public.%20Keep%20logs%2C%20paths%2C%20snapshots%20and%20tokens%20private.%0A%0ADemo%20and%20browser%20version%0A%0AWhat%20I%20wanted%20to%20find%0A%0ASteps%20I%20tried%0A%0AWhat%20I%20saw%20and%20what%20I%20expected%0A)
+
+Preview 2 adds file rankings for DeepSeek Harness v4 and experimental activity reports for Codex and Claude Code. All three formats have built-in demos.
 
 ## Try the viewer
 
-Open `session-report.html` from the offline bundle in desktop Chrome or Edge and select **English**. No account, server, or network connection is needed. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
+Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and select **English**. Try it offline without an account or your own logs. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
-1. Select **DSH v4** from **Demo**. In **File ranking**, search for `store.ts`. The agent read `src/store.ts` 25 times, including 10 identical rereads. It read `test/store.ts` 4 times with no identical rereads. Select either file for its details. **Back to ranking** restores your search and page.
-2. On the **Compaction timeline**, choose compaction 9. **Across this** shows 9 pairs. **Adjacent only** shows the 6 pairs separated by just this compaction. Expand `parser.ts` to see lines 73–91 returned at event #229, compaction ending at #252, and the same text returned at #254.
+**One-minute challenge** — In the DSH v4 demo, open **File ranking** and search for `store.ts`. How often did the agent read each file? Which one returned identical text again? Select it and find the event numbers for one pair of reads.
+
+<details>
+<summary>Check your answer and explore the timeline and other demos</summary>
+
+1. Select **DSH v4** from **Demo**. In **File ranking**, search for `store.ts`. The agent read `src/store.ts` 25 times, including 10 identical rereads. It read `test/store.ts` 4 times with no identical rereads. Select either file for its details. **Back to ranking** restores your search and page. Events `#5` and `#24` returned the same text from lines 7–28 of `src/store.ts`. Compaction ended at `#18`.
+2. On the **Compaction timeline**, choose compaction 9. **Across this** shows 9 pairs. **Adjacent only** shows the 6 pairs separated by just this compaction. Expand `parser.ts` to see lines 73–91 returned at event `#229`, compaction ending at `#252`, and the same text returned at `#254`.
 3. **Full session** counts each pair once. A pair spanning three compactions appears in three timeline bars, so adding bar heights would overcount rereads.
 4. Switch **Demo** to **Codex** or **Claude Code** to explore activity. Both examples show two operations involving `parser.ts`. In the Claude Code example, one request later failed.
+
+
+</details>
 
 ## What each format can tell you
 

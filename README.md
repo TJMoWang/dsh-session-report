@@ -4,16 +4,26 @@
 
 同一个文件被打开了好几次，工具读的是新行、改过的文字，还是同一段原文？洄读在本机分析一份会话日志，自动识别格式。
 
-**本机 Preview 2** 新增 DSH 文件排行，以及 Codex 和 Claude Code 的实验性活动报告。[已公开的 Preview 1](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.1) 网页只支持 DSH v4 压缩时间线和重读明细，不含这三项新增功能。
+**[下载 Preview 2 离线版](https://github.com/TJMoWang/dsh-session-report/releases/download/v0.1.0-preview.2/dsh-session-report-viewer.zip)** · [版本说明、源码和校验值](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.2) · [反馈试用体验](https://github.com/TJMoWang/dsh-session-report/issues/new?title=%5BPreview%202%5D%20%E8%AF%95%E7%94%A8%E5%8F%8D%E9%A6%88&body=%E8%AF%B7%E5%8F%AA%E6%8F%8F%E8%BF%B0%E6%93%8D%E4%BD%9C%EF%BC%8C%E5%8B%BF%E9%99%84%E7%9C%9F%E5%AE%9E%E6%97%A5%E5%BF%97%E3%80%81%E8%B7%AF%E5%BE%84%E3%80%81%E5%BF%AB%E7%85%A7%E6%88%96%E4%BB%A4%E7%89%8C%E3%80%82%E6%8F%90%E4%BA%A4%E5%90%8E%E5%86%85%E5%AE%B9%E5%85%AC%E5%BC%80%E3%80%82%0A%0A%E4%BD%BF%E7%94%A8%E7%9A%84%E7%A4%BA%E4%BE%8B%E5%92%8C%E6%B5%8F%E8%A7%88%E5%99%A8%E7%89%88%E6%9C%AC%EF%BC%9A%0A%E6%83%B3%E6%9F%A5%E4%BB%80%E4%B9%88%EF%BC%9A%0A%E8%AF%95%E5%88%B0%E4%BA%86%E5%93%AA%E4%B8%80%E6%AD%A5%EF%BC%9A%0A%E7%9C%8B%E5%88%B0%E7%9A%84%E7%BB%93%E6%9E%9C%E5%92%8C%E9%A2%84%E6%9C%9F%E6%9C%89%E4%BD%95%E4%B8%8D%E5%90%8C%EF%BC%9A%0A)
+
+Preview 2 新增 DeepSeek Harness v4 文件排行，以及 Codex 和 Claude Code 的实验性活动报告。三种格式都能用内置示例体验。
 
 ## 先看一份示例
 
-用桌面版 Chrome 或 Edge 打开离线包里的 `session-report.html`。不用登录、联网或启动服务器。只有源码时，先在工程目录用 Node.js 24 运行 `node build-viewer.mjs`。如需校验下载包，运行 `Get-FileHash .\dsh-session-report-viewer.zip -Algorithm SHA256`，与同一版本的 `SHA256SUMS.txt` 比对。
+解压离线包，用桌面版 Chrome 或 Edge 打开 `session-report.html`。不需要账号、网络连接或自己的日志。只有源码时，先在工程目录用 Node.js 24 运行 `node build-viewer.mjs`。如需校验下载包，运行 `Get-FileHash .\dsh-session-report-viewer.zip -Algorithm SHA256`，与同一版本的 `SHA256SUMS.txt` 比对。
 
-1. 在「切换示例」里选 **DSH v4**。点「文件排行」，搜索 `store.ts`。`src/store.ts` 成功读取 25 次，同文重读 10 次。`test/store.ts` 成功读取 4 次，同文重读 0 次。点文件看整份会话的重读明细，点「返回排行」保留搜索和页码。
-2. 回「压缩时间线」选第 9 次压缩。9 对重读跨过本次，点「仅相邻两段」还剩 6 对，另 3 对跨过多次压缩。展开 `parser.ts`，第 73–91 行先后在事件 #229 和 #254 返回，中间的压缩结束于 #252。序号对应日志里的 `seq`。
+**一分钟试用**　在 DSH v4 示例里点「文件排行」，搜 `store.ts`。两个同名文件各读了几次？哪一个再次读到了相同文字？点进去，找出一对读取的事件序号。
+
+<details>
+<summary>展开看答案，再试压缩时间线和另外两种日志</summary>
+
+1. 在「切换示例」里选 **DSH v4**。点「文件排行」，搜索 `store.ts`。`src/store.ts` 成功读取 25 次，同文重读 10 次。`test/store.ts` 成功读取 4 次，同文重读 0 次。点文件看整份会话的重读明细，点「返回排行」保留搜索和页码。`src/store.ts` 第 7–28 行先后在事件 `#5` 和 `#24` 返回，中间的压缩结束于 `#18`。
+2. 回「压缩时间线」选第 9 次压缩。9 对重读跨过本次，点「仅相邻两段」还剩 6 对，另 3 对跨过多次压缩。展开 `parser.ts`，第 73–91 行先后在事件 `#229` 和 `#254` 返回，中间的压缩结束于 `#252`。序号对应日志里的 `seq`。
 3. 「整份会话」每对重读只算一次。跨过 3 次压缩的同一对重读会出现在 3 根柱上，所以不能把柱高相加当作总数。
 4. 切换到 **Codex** 或 **Claude Code** 看活动分布。两份示例都列出两次与 `parser.ts` 有关的活动，Claude Code 示例里有一次请求后来失败了。
+
+
+</details>
 
 ## 哪些数字可以比较
 

@@ -7,7 +7,7 @@ const langAt = args.indexOf('--lang');
 const lang = langAt < 0 ? 'zh' : args[langAt + 1];
 const en = lang === 'en';
 const help = (en ? [
-  'DSH Session Report · Local preview',
+  'DSH Session Report · Preview 2',
   'node session-report.mjs <log> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
   'Open a DSH v4 log, Codex rollout or Claude Code transcript (.jsonl, .jsonl.zstd or .jsonl.zst).',
   'Codex and Claude Code show activity only. --segments and --repeats apply only to DSH.',
@@ -17,7 +17,7 @@ const help = (en ? [
   '--repeats lists repeated line ranges and the event numbers of both reads and intervening compactions.',
   '--json exports activity reports directly. DSH reports include segments and need --repeats for the viewer.',
 ] : [
-  'DSH v4 会话体检 · 本地试验版',
+  '洄读 · 会话体检 · Preview 2',
   'node session-report.mjs <日志文件> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
   '接受 .jsonl / .jsonl.zstd / .jsonl.zst。每次读取一份完整日志。DSH v4 需要 session 头。',
   '也可打开 Codex 或 Claude Code JSONL 查看活动统计。--segments 和 --repeats 仅适用于 DSH v4。',
