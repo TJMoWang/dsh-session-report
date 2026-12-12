@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>洄读 · DSH 会话体检</title>
+<style>/* STYLES */</style>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="open" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2M3 18l2.8-6.2A1.5 1.5 0 0 1 7.2 11h14.5l-3.1 7a2 2 0 0 1-1.9 1.2H4.2A1.2 1.2 0 0 1 3 18Z"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3.1 8.4-8 11-4.9-2.6-8-6-8-11V5Z"/><path d="m8.6 11.7 2.2 2.3 4.8-5"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4 2c-1.1.8-1.6 1-1.6 2.3m0 3.1h.01"/></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><path d="M5 4a1 1 0 0 1 1-1h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1ZM14 3v6h5M8.5 13h7m-7 3.5h5"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="activity" viewBox="0 0 24 24"><path d="M3 20V9m6 11V4m6 16v-8m6 8V6" stroke-width="3"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></symbol>
+<symbol id="fold" viewBox="0 0 24 24"><path d="M3 5v14m18-14v14M7 8l3 4-3 4m10-8-3 4 3 4"/></symbol>
+</svg>
+<header>
+  <div class="shell nav">
+    <div class="brand">
+      <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#5843d8"/><g fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 13.5c5 0 12 13 18 13a6.5 6.5 0 1 0 0-13c-6 0-13 13-18 13l3.9-6.5z"/><path d="M18 10c2.4-1.8 4.9-2.5 7.5-2.5" stroke="#8ff4de"/></g><circle cx="27" cy="19.8" r="1.45" fill="white"/></svg>
+      <strong>洄读</strong><span>DSH 会话体检</span>
+    </div>
+    <div class="actions">
+      <button id="language" class="link" lang="en">English</button>
+      <span class="local"><svg class="icon"><use href="#lock"/></svg>仅在本机处理</span>
+      <button id="saveReport" class="button" title="导出不含路径和正文的 JSON 报告" aria-label="导出匿名报告"><svg class="icon"><use href="#save"/></svg><span>导出匿名报告</span></button>
+      <button id="openFile" class="button solid"><svg class="icon"><use href="#open"/></svg>打开日志</button>
+      <input type="file" id="upload" accept=".jsonl,.zstd,.zst,.json" hidden>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <div id="notice" role="alert" hidden></div>
+  <section class="intro" aria-labelledby="title">
+    <div class="title-row"><h1 id="title">压缩与重读</h1><span id="source"></span>
+      <button id="reset" class="link" hidden><svg class="icon"><use href="#rotate"/></svg>返回示例</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <button id="guide" class="link"><svg class="icon"><use href="#help"/></svg>怎么看这份报告</button>
+  </section>
+  <section class="timeline panel" aria-labelledby="chartTitle">
+    <div class="chart-head">
+      <h2 id="chartTitle">压缩时间线</h2>
+      <div class="legend"><span class="dot"></span>仅跨一次<span class="dot far"></span>跨多次</div>
+    </div>
+    <div class="plot" id="plot"><div id="axis"></div><div id="scrollplot"><div id="bars" role="group" aria-label="选择成功压缩，左右方向键可切换"></div></div></div>
+    <div id="chartEmpty" hidden>这份会话没有成功压缩。下方可查看同一段内的重读。</div>
+    <div class="chart-foot"><span id="chartHelp"></span><span>同一对重读可能跨过多次压缩，请勿把各柱相加。</span></div>
+  </section>
+  <section class="detail panel" aria-labelledby="compareTitle">
+    <div class="detail-head">
+      <div class="headline">
+        <div class="change">
+          <button class="square" id="back" aria-label="上一次压缩"><svg class="icon"><use href="#prev"/></svg></button>
+          <button class="square" id="forward" aria-label="下一次压缩"><svg class="icon"><use href="#next"/></svg></button>
+        </div>
+        <h2 id="compareTitle" aria-live="polite"></h2>
+        <code id="seq"></code>
+      </div>
+      <div class="tabs" role="group" aria-label="重读范围">
+        <button data-mode="all">跨过本次</button>
+        <button data-mode="adjacent">仅相邻两段</button>
+        <button data-mode="session">整份会话</button>
+      </div>
+    </div>
+    <div class="tools">
+      <label class="find"><svg class="icon"><use href="#search"/></svg><input type="search" id="query" placeholder="搜索文件或行号" aria-label="搜索文件或行号" maxlength="130" autocomplete="off" spellcheck="false"></label>
+      <span class="found" id="found" role="status"></span>
+      <label class="toggle" id="switchwrap"><input type="checkbox" id="paths" role="switch"><i></i>显示路径</label>
+    </div>
+    <div class="headings grid"><span>文件</span><span>行号</span><div class="pair"><span>上次读取</span><span id="boundaryLabel"></span><span>再次读取</span></div><span>间隔</span><span></span></div>
+    <div id="rows"></div>
+    <div id="pages" hidden><button class="button" id="prevPage">上一页</button><span id="pageCount"></span><button class="button" id="nextPage">下一页</button></div>
+  </section>
+  <footer><span>同文重读按相同路径、相同行号和相同文字核对。重读本身无法证明内容遗忘。</span><span>可拖入 .jsonl、.zstd、.zst 或报告 .json</span></footer>
+</main>
+<div id="drop" hidden><svg class="icon"><use href="#open"/></svg>松开以分析这份本机日志</div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="busy"><h2>正在本机分析</h2><progress max="1"></progress><p>日志留在这台设备上。</p><button id="cancel" class="button">取消分析</button></dialog>
+<dialog id="manual">
+  <div class="modal-head"><h2>怎么看这份报告</h2><button class="square" id="closeManual" aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button></div>
+  <p>选择一根柱子，查看哪些读取分别发生在这次压缩之前和之后。相同文件、起止行和返回文字都一致才计一次重读。展开行可查看两次结果的事件序号。</p>
+  <h3>三个范围</h3>
+  <p><b>跨过本次</b>包含中间还经历过其他压缩的记录。<b>仅相邻两段</b>只保留中间恰好一次压缩的记录。<b>整份会话</b>还包含同段重读，每对只算一次。每次成功压缩开启下一段。</p>
+  <h3>本次统计</h3><p id="more"></p>
+  <h3>使用本地文件</h3>
+  <p>打开或拖入 DSH v4 完整日志，或带重读明细的 JSON 报告。默认匿名，显示路径只对当前文件生效。导出时始终移除文件路径和正文。返回示例可移除当前报告。</p>
+  <p>命令行生成可导入的报告</p><code>node session-report.mjs session.v4.jsonl.zstd --json --repeats</code>
+</dialog>
+<script id="sample" type="application/json">/* SAMPLE */</script>
+<script id="initial" type="application/json">/* INITIAL */</script>
+<script id="worker-src" type="text/plain">/* WORKER */</script>
+<script>/* CODE */</script>
+</body>
+</html>

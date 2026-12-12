@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { analyze } from './report.mjs';
+
+function session() {
+  const rows = [{ type: 'session', version: 4, isSeeded: false }];
+  function emit(type, data, extra) {
+    const seq = rows.length - 1;
+    rows.push({ seq, type, data, ...extra });
+    return seq;
+  }
+  const step = { step: 1, turn: 2 };
+  function start(name = 'read') {
+    const callId = 'c' + rows.length;
+    const seq = emit('tool/call', { ...step, name, callId, arguments: '{"file_path":"PRIVATE"}' });
+    return { seq, callId };
+  }
+  function finish(call, meta, isError = false, code, op = 'append') {
+    emit('tool/result', { ...step, message: { isError, toolCallId: call.callId }, meta,
+      error: code ? { code } : undefined }, { sourceEventSeqs: [call.seq], surfaceOp: op });
+  }
+  function read(meta) { finish(start(), meta); }
+  function compact(compactionId, error) {
+    emit('compaction/start', { compactionId });
+    if (!error) emit('compaction/summary', { compactionId, summary: [{ text: 'PRIVATE' }] });
+    emit('compaction/end', { compactionId, error });
+  }
+  return { rows, emit, start, finish, read, compact };
+}
+function window(start = 1, text = 'PRIVATE', path = '/PRIVATE/file') {
+  return { path, lines: [{ number: start, text }, { number: start + 1, text: 'ok' }] };
+}
+
+test('distinguish searches, verified reads, non-executions and unknown results', async () => {
+  const s = session();
+  s.start('grep'); s.start('glob');
+  const first = s.start();
+  s.finish(s.start(), window(), true);
+  s.finish(first, window());
+  s.finish(first, window(), false, undefined, { op: 'replace' });
+  s.finish(s.start(), null, true, 'TOOL_OUTCOME_UNKNOWN');
+  s.finish(s.start(), null, true, 'ABORTED_BEFORE_DISPATCH');
+  s.finish(s.start(), null, true, 'TOOL_NOT_STARTED');
+  s.start();
+  s.finish({ ...s.start(), callId: 'mismatch' }, window());
+  s.finish(s.start(), window(), null);
+  const r = await analyze(s.rows);
+  assert.deepEqual(r.requests, { read: 8, grep: 1, glob: 1 });
+  assert.deepEqual(r.reads, { ok: 1, failed: 1, skipped: 2, unknown: 4, noPath: 0, noWindow: 0 });
+  assert.equal(r.files[0].reads, 1);
+});
+
+test('same file, distinct ranges, overlapping windows, changed text and matching returns', async () => {
+  const s = session();
+  s.read(window()); s.read(window(2)); s.read(window(3));
+  s.compact('failed', 'error');
+  s.read(window());
+  s.read(window(1, 'updated'));
+  s.compact('ok');
+  s.read(window(1, 'updated'));
+  s.read(window(1, 'updated'));
+  s.emit('compaction/start', { compactionId: 'pending' });
+  const r = await analyze(s.rows);
+  assert.deepEqual(r.compactions, { started: 3, completed: 1, failed: 1, unfinished: 1, summaries: 1 });
+  assert.deepEqual(r.totals, { files: 1, multipleReads: 1, same: 3, afterCompaction: 1, changed: 1 });
+  assert.equal(r.files[0].reads, 7);
+  assert.doesNotMatch(JSON.stringify(r), /PRIVATE/);
+});
+
+test('PTC reads use their own subcall IDs and can match native results', async () => {
+  const s = session();
+  for (const subCallId of ['a', 'b']) {
+    const d = { subCallId, name: 'read', rootCallId: 'root', parentCallId: 'p' };
+    s.emit('tool/ptc-dispatch-start', d);
+    if (subCallId === 'a') s.emit('tool/ptc-dispatch', { ...d, meta: window(), isError: false });
+  }
+  s.read(window());
+  const r = await analyze(s.rows);
+  assert.equal(r.requests.read, 3);
+  assert.equal(r.reads.ok, 2);
+  assert.equal(r.reads.unknown, 1);
+  assert.equal(r.totals.same, 1);
+});
+
+test('absent metadata is not evidence of repetition, and top never changes totals', async () => {
+  const s = session();
+  s.read(); s.read({ path: 'PRIVATE', lines: [] }); s.read({ path: 'PRIVATE' });
+  s.read(window()); s.read(window());
+  const r = await analyze(s.rows, { top: 0 });
+  assert.equal(r.reads.noPath, 1);
+  assert.equal(r.reads.noWindow, 2);
+  assert.equal(r.totals.files, 2);
+  assert.equal(r.totals.same, 1);
+  assert.deepEqual(r.files, []);
+  // Both files have two reads. The one with a verified repeat sorts first.
+  assert.deepEqual((await analyze(s.rows, { paths: true })).files.map(f => f.path),
+    ['/PRIVATE/file', 'PRIVATE']);
+});
+
+test('reject wrong headers and incomplete event sequences', async () => {
+  await assert.rejects(analyze([]), /为空/);
+  await assert.rejects(analyze([{ type: 'session', version: 3 }]), /DSH v4/);
+  const s = session();
+  s.read(window()); s.rows.splice(1, 1);
+  await assert.rejects(analyze(s.rows), /事件顺序/);
+});
+
+const run = (...args) => spawnSync(process.execPath, ['session-report.mjs', ...args], {
+  cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8',
+});
+
+test('default CLI and JSON output never print the example path or content', () => {
+  const plain = run('example.jsonl');
+  assert.equal(plain.status, 0);
+  assert.doesNotMatch(plain.stdout, /demo\.txt|SYNTHETIC/);
+  const json = run('--top', '1', 'example.jsonl', '--json');
+  assert.equal(json.status, 0);
+  assert.doesNotMatch(json.stdout, /demo\.txt|SYNTHETIC/);
+  assert.equal(JSON.parse(json.stdout).totals.afterCompaction, 1);
+  assert.match(run('--paths', 'example.jsonl').stdout, /demo\.txt/);
+  const expanded = run('example.jsonl', '--segments', '--repeats', '--top', '0');
+  assert.equal(expanded.status, 0);
+  assert.match(expanded.stdout, /来自上段/);
+  assert.match(expanded.stdout, /F1\t1-1\t1\t8\t1\t6\t6/);
+  assert.doesNotMatch(expanded.stdout, /demo\.txt|SYNTHETIC/);
+  assert.equal(JSON.parse(run('example.jsonl', '--json', '--repeats').stdout).repeats[0].resultSeq, 8);
+});
+
+test('CLI fails without partial output, private file names or a stack trace', () => {
+  for (const args of [['PRIVATE.jsonl'], ['example.jsonl', '--top', '-1'], ['--bad']]) {
+    const result = run(...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /PRIVATE|at file:/);
+  }
+});

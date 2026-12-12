@@ -1,0 +1,139 @@
+import { englishDiagnostic } from './diagnostics.mjs';
+import { readEvents, InputError } from './input.mjs';
+import { analyze } from './report.mjs';
+
+const args = process.argv.slice(2);
+const langAt = args.indexOf('--lang');
+const lang = langAt < 0 ? 'zh' : args[langAt + 1];
+const en = lang === 'en';
+const help = (en ? [
+  'DSH Session Report · Local preview',
+  'node session-report.mjs <log> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
+  'Provide one complete DSH v4 log with its session header (.jsonl, .jsonl.zstd or .jsonl.zst).',
+  '--lang en selects English. The default is Chinese (--lang zh).',
+  '--paths adds local file paths alongside anonymous IDs. Keep this output private.',
+  '--top N limits the file table. Use 0 to hide it. --segments compares segments between compactions.',
+  '--repeats lists repeated line ranges and the event numbers of both reads and intervening compactions.',
+  '--json outputs structured data, always including segments. Add --repeats to import it into the viewer.',
+] : [
+  'DSH v4 会话体检 · 本地试验版',
+  'node session-report.mjs <日志文件> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
+  '接受 .jsonl / .jsonl.zstd / .jsonl.zst。每次读取一份带 session 头的完整日志。',
+  '--lang en 切换英文，默认中文（--lang zh）。',
+  '默认用编号代替路径，--paths 显示原始路径，仅供本机查看。',
+  '--top N 控制榜单行数，0 隐藏榜单。--segments 展开分段对比。--json 始终含分段数据。',
+  '--repeats 展开每次同文重读的行号、两次结果和中间成功压缩的事件序号。',
+]).join('\n');
+
+// Translate only known diagnostics. Never echo untrusted filenames or log excerpts.
+function diagnostic(error) {
+  const fallback = en ? 'Unable to analyze the log. Check its format.' : '无法分析这份日志，请检查格式。';
+  if (error.constructor !== Error && !(error instanceof InputError)) return fallback;
+  if (!en || error.message === help) return error.message;
+  return englishDiagnostic(error.message);
+}
+
+function parseArgs(args) {
+  const options = { top: 20 };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--lang') i++;
+    else if (arg === '--paths') options.paths = true;
+    else if (arg === '--segments') options.segments = true;
+    else if (arg === '--repeats') options.repeats = true;
+    else if (arg === '--json') options.json = true;
+    else if (arg === '--top') {
+      const n = args[++i];
+      if (!/^\d+$/.test(n) || !Number.isSafeInteger(Number(n))) throw Error('--top 需要非负整数。');
+      options.top = Number(n);
+    } else if (arg.startsWith('-') || options.file) throw Error('参数有误。请使用 --help 查看用法。');
+    else options.file = arg;
+  }
+  if (!options.file) throw Error(help);
+  return options;
+}
+
+function render({ events, seeded, requests: q, reads: r, compactions: c, totals: t, files, segments, repeats }, showSegments) {
+  const previous = segments.reduce((sum, s) => sum + s.fromPrevious, 0);
+  const lines = en ? [
+    'DSH Session Report  ·  ' + events + ' events' + (seeded ? ' (includes inherited history)' : ''),
+    '',
+    'Read requests ' + q.read + '  ·  Successful ' + r.ok + '  ·  Failed ' + r.failed +
+      '  ·  Skipped ' + r.skipped + '  ·  Unknown ' + r.unknown,
+    'Content searches ' + q.grep + '  ·  File name searches ' + q.glob,
+    'Known file paths ' + t.files + '  ·  Read more than once ' + t.multipleReads,
+    'Identical rereads ' + t.same + '  ·  Across completed compactions ' + t.afterCompaction,
+    'Previous read in the same segment ' + (t.same - t.afterCompaction) +
+      '  ·  In the preceding segment ' + previous + '  ·  In older segments ' + (t.afterCompaction - previous),
+    'Same line range with different text ' + t.changed,
+    'Compactions started ' + c.started + '  ·  Completed ' + c.completed + '  ·  Failed ' + c.failed +
+      '  ·  Unfinished ' + c.unfinished + '  ·  Summaries ' + c.summaries,
+  ] : [
+    'DSH v4 会话体检  ·  ' + events + ' 条事件' + (seeded ? '（含继承历史）' : ''),
+    '',
+    '读文件请求 ' + q.read + ' 次，成功 ' + r.ok + '，失败 ' + r.failed +
+      '，未执行 ' + r.skipped + '，结果未知 ' + r.unknown + '。',
+    '另有内容搜索 ' + q.grep + ' 次，文件名匹配 ' + q.glob + ' 次。',
+    '成功读取涉及 ' + t.files + ' 个已知路径，其中 ' + t.multipleReads + ' 个读过多次。',
+    '相同行段且文字相同的再次读取 ' + t.same + ' 次，其中跨成功压缩 ' + t.afterCompaction + ' 次。',
+    '上次读到相同文字的位置：同段 ' + (t.same - t.afterCompaction) +
+      ' 次，紧邻上一段 ' + previous + ' 次，更早的段 ' + (t.afterCompaction - previous) + ' 次。',
+    '相同行段但文字已变 ' + t.changed + ' 次。',
+    '压缩发起 ' + c.started + ' 次，完成 ' + c.completed + '，失败 ' + c.failed +
+      '，未结束 ' + c.unfinished + '，生成摘要 ' + c.summaries + ' 份。',
+  ];
+  if (r.noPath || r.noWindow) lines.push(en
+    ? 'Successful reads missing a path ' + r.noPath + '  ·  With a path but no comparable range ' + r.noWindow
+    : '成功读取中，缺路径 ' + r.noPath +
+    ' 次，路径已知但缺可比行段 ' + r.noWindow + ' 次。这些读取仅参与可核实的统计。');
+  if (files.length) {
+    const header = en ? 'ID\tReads\tIdentical\tAcross compactions\tChanged\tNo range'
+      : '编号\t成功\t同文重读\t其中跨压缩\t同段已变\t缺行段';
+    const pathLabel = en ? '\tLocal path (keep private)' : '\t本机路径（请勿转发）';
+    lines.push('', header + (files[0].path ? pathLabel : ''));
+    for (const f of files) {
+      const cols = [f.id, f.reads, f.same, f.afterCompaction, f.changed, f.noWindow];
+      if (f.path) cols.push(JSON.stringify(f.path));
+      lines.push(cols.join('\t'));
+    }
+  }
+  if (showSegments) {
+    lines.push('', en ? 'Each completed compaction starts a new segment. Reads count when their results arrive.'
+      : '每次成功压缩后另起一段，按读取结果返回的时间统计。',
+      en ? 'Segment\tStart seq\tReads\tSame segment\tPrevious segment\tOlder segments\tChanged'
+        : '段号\t起始序号\t成功\t同段重读\t来自上段\t来自更早\t同行文字已变');
+    for (const s of segments) {
+      lines.push([s.index, s.startSeq, s.reads, s.same - s.afterCompaction, s.fromPrevious,
+        s.afterCompaction - s.fromPrevious, s.changed].join('\t'));
+    }
+  }
+  if (repeats?.length) {
+    lines.push('', en ? 'Identical rereads (event numbers match seq in the log)' : '同文重读明细（序号对应日志中的 seq）',
+      en ? 'ID\tLines\tPrior result\tNew result\tCompactions\tFirst end\tLast end'
+        : '编号\t行号\t上次结果\t本次结果\t跨压缩次数\t首次压缩结束\t末次压缩结束');
+    for (const m of repeats) {
+      lines.push([m.id, m.range, m.previousResultSeq, m.resultSeq, m.compactions,
+        m.firstEndSeq ?? '-', m.lastEndSeq ?? '-'].join('\t'));
+    }
+  }
+  lines.push('', en
+    ? 'Each read is compared with the previous result for the same path and line range. A reread after compaction may be necessary.'
+    : '逐次对比同路径、同起止行上次返回的文字。跨压缩只说明先后关系，重读也可能有必要。');
+  return lines.join('\n');
+}
+
+if (!['en', 'zh'].includes(lang) || args.lastIndexOf('--lang') !== langAt) {
+  console.error(en ? 'Specify --lang only once.' : 'Use --lang en or --lang zh once. 请选择一次 --lang en 或 --lang zh。');
+  process.exitCode = 1;
+} else if (args.includes('--help') || args.includes('-h')) {
+  console.log(help);
+} else {
+  try {
+    const options = parseArgs(args);
+    const report = await analyze(readEvents(options.file), options);
+    console.log(options.json ? JSON.stringify(report, null, 2) : render(report, options.segments));
+  } catch (error) {
+    console.error(diagnostic(error));
+    process.exitCode = 1;
+  }
+}

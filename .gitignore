@@ -1,0 +1,13 @@
+# Do not include local session logs or reports.
+*.jsonl
+!example.jsonl
+*.zstd
+*.zst
+*.log
+*.json
+*.txt
+*.html
+!web/template.html
+*.zip
+node_modules/
+coverage/

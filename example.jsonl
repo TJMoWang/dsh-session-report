@@ -1,0 +1,10 @@
+{"type":"session","version":4,"isSeeded":false}
+{"seq":0,"type":"tool/call","data":{"turn":1,"step":1,"name":"read","callId":"a","arguments":"{\"file_path\":\"demo.txt\",\"offset\":1,\"limit\":1}"}}
+{"seq":1,"type":"tool/result","data":{"turn":1,"step":1,"message":{"toolCallId":"a","isError":false},"meta":{"path":"/demo.txt","lines":[{"number":1,"text":"SYNTHETIC 1"}]}},"surfaceOp":"append","sourceEventSeqs":[0]}
+{"seq":2,"type":"tool/call","data":{"turn":1,"step":3,"name":"read","callId":"b","arguments":"{\"file_path\":\"demo.txt\",\"offset\":2,\"limit\":1}"}}
+{"seq":3,"type":"tool/result","data":{"turn":1,"step":3,"message":{"toolCallId":"b","isError":false},"meta":{"path":"/demo.txt","lines":[{"number":2,"text":"SYNTHETIC 2"}]}},"surfaceOp":"append","sourceEventSeqs":[2]}
+{"seq":4,"type":"compaction/start","data":{"compactionId":"demo"}}
+{"seq":5,"type":"compaction/summary","data":{"compactionId":"demo","summary":[{"type":"text","text":"SYNTHETIC"}]}}
+{"seq":6,"type":"compaction/end","data":{"compactionId":"demo"}}
+{"seq":7,"type":"tool/call","data":{"turn":1,"step":8,"name":"read","callId":"c","arguments":"{\"file_path\":\"demo.txt\",\"offset\":1,\"limit\":1}"}}
+{"seq":8,"type":"tool/result","data":{"turn":1,"step":8,"message":{"toolCallId":"c","isError":false},"meta":{"path":"/demo.txt","lines":[{"number":1,"text":"SYNTHETIC 1"}]}},"surfaceOp":"append","sourceEventSeqs":[7]}
