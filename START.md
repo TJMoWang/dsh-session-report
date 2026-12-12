@@ -1,21 +1,21 @@
 # 洄读 · DSH Session Report
 
-**一分钟试用**　解压后用桌面版 Chrome 或 Edge 打开 `session-report.html`。无需联网或登录。源码包请先在解压目录用 Node.js 24 运行 `node build-viewer.mjs`。
+**本机 Preview 2 · 一分钟试用**　用桌面版 Chrome 或 Edge 打开 `session-report.html`。无需登录或联网。源码包请先在解压目录用 Node.js 24 运行 `node build-viewer.mjs`。公开的 Preview 1 网页只有 DSH 压缩时间线与重读明细。
 
-1. 页面自带合成会话。第 9 次压缩有 **9 对**重读。点「仅相邻两段」剩 **6 对**。另 3 对跨过了多次压缩。
-2. 展开 `parser.ts`。第 73–91 行在事件 #229 和 #254 返回了同样的文字，中间的压缩结束于 #252。
-3. 拖入随包的 `example.jsonl`。这是另一份更短的合成日志，预期 **3 次成功读取、1 对重读**。点「返回示例」回到大例子。
+1. 在「切换示例」选 DSH v4，点「文件排行」，搜索 `store.ts`。`src/store.ts` 成功读取 25 次，其中 10 次同文重读。`test/store.ts` 成功读取 4 次，同文重读 0 次。点文件可看明细。
+2. 选「压缩时间线」第 9 次压缩。共 9 对重读，点「仅相邻两段」剩 6 对。展开 `parser.ts`，第 73–91 行在事件 #229 和 #254 返回了同样的文字，中间的压缩结束于 #252。
+3. 切换示例到 Codex 或 Claude Code。两种实验性活动报告分别统计读取线索和读取请求，无法确认读取成功或同文重读。
 
-**换成自己的日志**　拖入一份完整的 DeepSeek Harness v4 会话日志（JSONL 或 Zstd）。真实路径默认隐藏。要反馈问题，优先描述操作、期望结果和实际结果，并说明浏览器版本。请勿附原日志或含路径的截图。导出的 JSON 去掉了路径和正文，仍保留文件编号、行号、事件序号和统计，分享前请复核。
+点「打开日志」或拖入一份完整的 JSONL，页面自动识别格式。真实路径默认隐藏，「显示路径」只对当前文件生效。「导出匿名报告」移除路径和正文，导出的 JSON 可以拖回页面。分享前请复核统计、编号和行号。反馈问题请用合成示例，别附上私人日志。
 
-## Try it in a minute
+## Local Preview 2 · Try it in a minute
 
-Extract the archive, open `session-report.html` in desktop Chrome or Edge and select **English**. No network or account is needed. With the source bundle, first run `node build-viewer.mjs` in the extracted folder using Node.js 24.
+Open `session-report.html` in desktop Chrome or Edge and select **English**. No account or network is needed. With the source bundle, first run `node build-viewer.mjs` in the extracted folder using Node.js 24. The public Preview 1 viewer covers the DSH timeline and reread details only.
 
-1. In the built-in demo, **9 pairs** span compaction 9. Select **Adjacent only** to see **6 pairs**. The other 3 span multiple compactions.
-2. Expand `parser.ts`. Events #229 and #254 returned identical text for lines 73–91. Compaction 9 ended at #252.
-3. Drop the included `example.jsonl` onto the page. This smaller synthetic log has **3 successful reads and 1 pair**. Use **Back to demo** to restore the larger sample.
+1. Choose **DSH v4** from **Demo**. Open **File ranking** and search for `store.ts`. The agent read `src/store.ts` 25 times with 10 identical rereads, and `test/store.ts` 4 times with none. Select a file for details.
+2. On the **Compaction timeline**, select compaction 9. **Adjacent only** narrows 9 pairs to 6. Expand `parser.ts`. Events #229 and #254 returned identical text for lines 73–91. Compaction ended at #252.
+3. Switch **Demo** to **Codex** or **Claude Code**. These experimental activity reports show Codex read hints or Claude Code read requests. Neither establishes successful reads or identical rereads.
 
-Try a complete DeepSeek Harness v4 log in JSONL or Zstd format. Paths start hidden. For feedback, describe the steps, expected and actual results, and browser version. Leave out raw logs and screenshots with paths. Exported JSON omits paths and log text but keeps file IDs, line ranges, event numbers and counts. Review it before sharing.
+Select **Open log** or drop a complete JSONL file onto the page. The viewer detects the format. Paths start hidden. **Show paths** applies only to the current file. **Export report** omits paths and log text. Drop the exported JSON onto the viewer to reopen it. Review counts, IDs, and line numbers before sharing. Use synthetic examples for feedback and keep personal logs private.
 
 [项目许可 · MIT license](LICENSE) · [解码器许可 · Decoder licenses](web/vendor/LICENSE.zstddec)

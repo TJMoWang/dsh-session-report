@@ -188,11 +188,11 @@ async function* readLog(input) {
 
 self.onmessage = async ({ data }) => {
   try {
-    const report = await analyze(readLog(data), { top: Number.MAX_SAFE_INTEGER, paths: true, repeats: true });
+    const report = await analyzeLog(readLog(data), { top: Number.MAX_SAFE_INTEGER, paths: true, repeats: true });
     self.postMessage({ report });
   } catch (error) {
     // No file names, raw lines, filesystem exceptions or decoder messages.
-    const known = error instanceof LogError || (
+    const known = error instanceof LogError || error?.message === '不支持这份活动日志。' || (
       error?.constructor === Error &&
       /^(?:需要带 session 头的 DSH v4 原始日志|输入为空|事件顺序不完整或格式有误，预期序号 \d+|读取请求编号重复|读取请求缺少调用编号|嵌套读取缺少调用编号|压缩任务编号缺失或重复|压缩结束事件缺少匹配的开始事件)。$/.test(error.message)
     );

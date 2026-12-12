@@ -2,86 +2,74 @@
 
 [中文](README.md) · [One-minute walkthrough](START.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
-When an agent opens the same file again, did it see new lines, edited text, or exactly what it saw before? DSH Session Report checks one DeepSeek Harness v4 session log and shows which identical rereads crossed a context compaction.
+Did the agent read new lines, see an edit, or retrieve the same text again? Open one local session log and the viewer detects its format automatically.
 
-The viewer runs offline in desktop Chrome or Edge. It needs no account, server, or network connection. Both the viewer and the command line default to Chinese.
+**Local Preview 2** adds a DSH file ranking and experimental activity reports for Codex and Claude Code. The [public Preview 1 viewer](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.1) covers the DeepSeek Harness v4 timeline and reread details only.
 
 ## Try the viewer
 
-- **Offline bundle** — Download `dsh-session-report-viewer.zip` from [Releases](https://github.com/TJMoWang/dsh-session-report/releases). To verify it, compare its SHA-256 digest with the corresponding entry in `SHA256SUMS.txt` from the same release. Extract the archive, open `session-report.html` and select **English**.
-- **Source checkout** — With Node.js 24, run `node build-viewer.mjs` in the project directory to create `session-report.html`. Open it and select **English**.
+Open `session-report.html` from the offline bundle in desktop Chrome or Edge and select **English**. No account, server, or network connection is needed. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
-Start with the built-in synthetic session. Select compaction **9** on the timeline. Use the arrow keys to move between compactions. Switching languages keeps the selected compaction, search, page, and expanded rows.
+1. Select **DSH v4** from **Demo**. In **File ranking**, search for `store.ts`. The agent read `src/store.ts` 25 times, including 10 identical rereads. It read `test/store.ts` 4 times with no identical rereads. Select either file for its details. **Back to ranking** restores your search and page.
+2. On the **Compaction timeline**, choose compaction 9. **Across this** shows 9 pairs. **Adjacent only** shows the 6 pairs separated by just this compaction. Expand `parser.ts` to see lines 73–91 returned at event #229, compaction ending at #252, and the same text returned at #254.
+3. **Full session** counts each pair once. A pair spanning three compactions appears in three timeline bars, so adding bar heights would overcount rereads.
+4. Switch **Demo** to **Codex** or **Claude Code** to explore activity. Both examples show two operations involving `parser.ts`. In the Claude Code example, one request later failed.
 
-| View | What it counts |
-| --- | --- |
-| **Across this** | All 9 pairs of identical reads that span compaction 9. Expand `parser.ts` to see lines 73–91 returned at event #229, compaction ending at #252, and the same text returned at #254. |
-| **Adjacent only** | The 6 pairs with results in the two segments immediately before and after compaction 9. The other 3 pairs span additional compactions. |
-| **Full session** | Each identical reread once, including those within a single segment. A pair spanning three compactions appears in three timeline bars, so adding the bar heights would overcount it. |
+## What each format can tell you
 
-Select **Open log** or drag in a complete `.jsonl`, `.jsonl.zstd`, or `.zst` file. You can also open a `.json` report with reread details. The viewer selects the compaction crossed by the most pairs. If no pairs cross a compaction, it opens **Full session**.
+| Log | File list | Scope |
+| --- | --- | --- |
+| DeepSeek Harness v4 | Successful reads, identical rereads, rereads across compactions, and changed text | Sort by any of the four counts. Only DSH compares actual returned lines. |
+| Codex rollout | Identifiable read hints | Recognizes structured reads and some single-path PowerShell `Get-Content` commands. Relative paths require a working directory recorded on the action. |
+| Claude Code | `Read` requests deduplicated by call ID | Includes requests that later failed. Lists identifiable paths and does not inspect commands inside Bash or PowerShell. |
 
-## Privacy and sharing
+Codex uses one source for the whole log. Completed action records, including failed actions, take priority. Only when absent does the report count calls with a result or terminal status. This avoids double-counting but may miss reads found only in calls in mixed logs. Compound commands and scripts can also hide reads.
 
-Files from your log appear as IDs by default. Turn on **Show paths** and expand a row to see the full path when available. The demo uses fictional names.
+Both activity reports show tool activity and compaction markers. Other commands may also read files. These records cannot establish successful reads or identical rereads. Codex support was checked against local log structure and synthetic samples. Claude Code support was checked only against public fields and synthetic samples. [Anthropic documents](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored) that the internal transcript format can change.
 
-**Export report** downloads a JSON report with paths removed, even when paths are visible. It retains counts, file IDs, line ranges, and event numbers. Review those details before sharing. To see paths again, reopen the original log.
+## Open your own log
 
-From the source directory, you can also create a standalone HTML snapshot containing the viewer and a report without original filenames, paths, or text. Choose a new output filename. The command refuses to overwrite an existing file.
+Select **Open log** or drop one complete `.jsonl`, `.jsonl.zstd`, or `.zst` file onto the page. You can also reopen a `.json` file created with **Export report**. **Back to demo** clears the current report.
+
+- **Paths and sharing** — Real files appear as IDs by default. **Show paths** applies only to the current file. Browser exports omit paths and text even when paths are visible. Review the remaining counts, file IDs, and any DSH line ranges and event numbers before sharing. To recover paths, reopen the original log.
+- **Input limits** — Choose a finished log. The viewer uses a cancellable background worker. It streams plain text in chunks and loads compressed input into memory before decoding each frame. If WebAssembly is unavailable or a frame exceeds 256 MiB, use plain JSONL or the CLI. The tools leave the log untouched and never write a decompressed copy to disk.
+- **Standalone snapshot** — Run this command in the source directory to embed a report without paths or original text in a self-contained viewer. Choose a new output filename to avoid overwriting an existing file.
 
 ```sh
 node build-viewer.mjs --snapshot "session.v4.jsonl.zstd" "my-session.html"
 ```
 
-The tools read the log locally without modifying it or writing a decompressed copy to disk. Keep private logs, snapshots, screenshots, and reports with paths outside the project directory.
-
 ## Use the command line
 
-Use Node.js 24 (tested on 24.14.0). There are no packages to install. Run these commands from the source directory.
+Use Node.js 24. There are no packages to install. Run these examples from the source directory, then substitute your own log path.
 
 ```sh
 node session-report.mjs example.jsonl --lang en --segments --repeats
+node session-report.mjs example.codex.jsonl --lang en --top 10
+node session-report.mjs example.claude.jsonl --lang en --paths
 ```
 
-This small fixture reads line 1, then line 2, then line 1 again after a successful compaction. Expect **3 successful reads, 1 identical reread, and 1 reread across a compaction**. For file F1, the first result, compaction end, and second result have event numbers 1, 6, and 8. Look for the `seq` field in the log. It differs from the line number in the file.
-
-Replace the input filename below with the path to your own log.
-
-```sh
-node session-report.mjs "session.v4.jsonl.zstd" --lang en --top 10
-node session-report.mjs "session.v4.jsonl.zstd" --lang en --paths
-node session-report.mjs "session.v4.jsonl.zstd" --lang en --json --repeats
-```
+The small DSH fixture `example.jsonl` reads line 1, then line 2, then line 1 again after compaction. Expect **3 successful reads and 1 identical reread**. For file F1, the two results are events #1 and #8. Compaction ended at #6. These numbers correspond to `seq` in the log.
 
 | Option | Effect |
 | --- | --- |
-| `--lang en` | English output. Use `--lang zh` for Chinese. |
-| `--top N` | List up to N files, ranked by successful reads and then identical rereads. The default is 20. Use 0 to hide the table. Totals and reread details stay complete. |
-| `--paths` | Include actual paths in text or JSON output. Keep this output private. The default report omits paths, search terms, source text, summaries, and content hashes. |
-| `--segments` | Show counts by segment. Segment 0 starts at the beginning. Each successful compaction ends one segment and starts the next. A read belongs to the segment in which its result arrived. |
-| `--repeats` | List file IDs, line ranges, both result events, the number of compactions crossed, and the first and last intervening compaction end events. |
-| `--json` | Print structured data including `segments`. Add `--repeats` for a viewer-compatible report. |
+| `--lang en` | English output. The default is Chinese (`--lang zh`). JSON fields stay the same. |
+| `--top N` | CLI reports list the top 20 files by default. Use 0 to hide the table. Totals and reread details stay complete. Imported rankings include only files in the report. |
+| `--paths` | Include actual paths in text or JSON output. Keep this output private. |
+| `--json` | Print structured data. For viewer import, use `--json` for Codex or Claude Code and `--json --repeats` for DSH. |
+| `--segments` | DSH only. Show counts by segment. DSH JSON always includes segments. |
+| `--repeats` | DSH only. List each pair's file ID, line range, result event numbers, number of compactions crossed, and first and last intervening compaction end events. |
 
-## How the counts work
+## How DSH counts rereads
 
-- **Reads** include native and nested `read` requests. Native results match by event sequence and call ID, nested results by subcall ID. Missing or unconfirmed outcomes count as unknown. The report counts `grep` and `glob` searches separately.
-- **Files** use the exact path returned by a successful read. Renamed files and different path spellings count separately. IDs follow the order of first successful reads and apply only to that log.
-- **Identical rereads** compare returned text with the previous result for the same path and exact start and end lines. A changed result for that range counts as changed. Partial overlaps, missing line numbers, and empty results cannot establish an identical reread.
-- **Compactions** match starts and ends by ID. An end with an error counts as failed. A missing end counts as unfinished. Neither starts a new segment. Summary events have their own count.
-- **Reread totals** split into three groups by where the earlier result occurred. Within a segment, `same - afterCompaction` counts pairs in that segment, `fromPrevious` counts pairs from the immediately preceding segment, and `afterCompaction - fromPrevious` counts pairs from earlier segments.
+- A DSH v4 log needs a `session` header and consecutive event numbers starting at 0. Truncated frames, corrupt JSON, and sequence gaps stop analysis without a partial report.
+- Native `read` results match by event sequence and call ID, nested results by subcall ID. Unconfirmed outcomes count as unknown. Searches with `grep` and `glob` count separately. Forks may include inherited history. Independent reads by scripts or plugins may go unrecorded.
+- The analyzer compares the last two results for the same exact path and line range. Matching text counts as an identical reread. Different text counts as changed. Partial overlaps, missing line numbers, and empty results cannot establish an identical reread. Different path spellings count separately.
+- Segment 0 starts at the beginning. Each successful compaction starts a new segment. Failed or unfinished compactions do not. Summaries count separately. Reads belong to the segment in which their results arrive. The previous result can be in the same segment (`same - afterCompaction`), the preceding segment (`fromPrevious`), or an older segment (`afterCompaction - fromPrevious`).
+- The timeline shows when each reread happened. It cannot establish whether the agent forgot something or how much a different workflow would save.
 
-The log can show when a reread happened. It cannot establish why the agent reread a file, whether it remembered the text, or how much a different workflow would save. Forked sessions may include inherited events. Reads made independently by shell commands, scripts, or plugins are outside these counts.
+## Tests and feedback
 
-## Input limits and tests
+Run `node --test` against synthetic fixtures. Viewer sources live in `web/`. After edits, rerun `node build-viewer.mjs`. The viewer embeds the zstddec 0.1.0 decoder and its [license notices](web/vendor/LICENSE.zstddec).
 
-Use a finished DSH v4 log with a `session` header and consecutive event numbers starting at 0. Truncated frames, corrupt JSON, and sequence gaps stop analysis without a partial report.
-
-The viewer uses a cancellable background worker. It streams plain text in chunks and loads compressed input into memory before decoding each frame. Browser decoding requires WebAssembly and supports frames up to 256 MiB. If WebAssembly is unavailable or a frame exceeds this limit, use plain JSONL or the command line.
-
-Run `node --test` against synthetic fixtures. The viewer source lives in `web/` and shares the analyzer in `report.mjs` with the CLI. After editing the source, run `node build-viewer.mjs` again.
-
-The embedded WebAssembly decoder comes from zstddec 0.1.0. The MIT and BSD license notices for zstddec and Zstandard are in [web/vendor/LICENSE.zstddec](web/vendor/LICENSE.zstddec) and embedded in the generated HTML.
-
-## Report a problem
-
-Use [Issues](https://github.com/TJMoWang/dsh-session-report/issues) to describe your release, browser or Node.js version, steps, expected result and actual result. Try to reproduce the problem with the built-in demo or `example.jsonl`. Keep original logs, real paths, tokens and private screenshots out of public reports.
+Use [Issues](https://github.com/TJMoWang/dsh-session-report/issues) to describe the release, log format, browser or Node.js version, steps, expected result, and actual result. Try to reproduce the problem with a synthetic sample. Keep private logs, snapshots, paths, tokens, and personal screenshots out of the project directory and public reports.

@@ -2,6 +2,8 @@
 export function englishDiagnostic(message) {
   const n = message.match(/\d+/)?.[0];
   const english = new Map([
+    ['不支持这份活动日志。', 'Unrecognized activity log. Open a Codex rollout or a Claude Code transcript in JSONL format.'],
+    ['活动报告字段缺失或无效。', 'Missing or invalid activity report fields.'],
     ['--top 需要非负整数。', '--top requires a non-negative integer.'],
     ['参数有误。请使用 --help 查看用法。', 'Invalid arguments. Run with --help for usage.'],
     ['读取日志失败，请检查文件及权限。', 'Cannot read the log. Check the file and its permissions.'],

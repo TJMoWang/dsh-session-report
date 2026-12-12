@@ -200,3 +200,74 @@ progress{width:100%;accent-color:var(--violet);margin-top:20px}
  html:lang(en) .headline{gap:6px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.viewBar,#views,#views button,#demoPicker,#sortWrap,.rankName,.activityGroup{display:flex;align-items:center}
+.viewBar{justify-content:space-between;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+#views{gap:21px}
+#views button{padding:6px 1px;color:var(--dim);font-weight:600;border-bottom:2px solid transparent}
+#views button[aria-pressed=true]{color:var(--violet);border-color:currentColor}
+#views button:hover{color:var(--violet)}
+#demoPicker,#sortWrap{font-size:13px;color:var(--dim);gap:9px}
+#demoPicker{margin-left:auto}
+select{font:inherit;font-weight:600;color:var(--ink);background:var(--paper);border:1px solid var(--stroke);border-radius:8px;padding:6px 9px;cursor:pointer}
+.detail.onlyRank{margin-top:0}
+.headline{min-width:0}
+#compareTitle{overflow-wrap:anywhere}
+#returnRank{flex:none;color:var(--violet)}
+#rankNote{margin:-6px 25px 16px;font-size:13px;color:var(--dim)}
+#rankNote.partial{background:#fff5df;color:#865006;border-radius:7px;padding:8px 11px}
+.rankGrid{display:grid;grid-template-columns:minmax(150px,2.1fr) 1fr 1fr 1fr 1fr 16px;align-items:center;gap:12px;text-align:left;width:100%;padding:0 25px}
+.activityRank{grid-template-columns:minmax(0,1fr) minmax(130px,39%)}
+#rankHead{background:#f7f8fc;color:var(--dim);min-height:41px;border-block:1px solid #e8ecf3;font-size:12px;font-weight:600;text-align:center}
+#rankHead span:first-child{text-align:left}
+.rankRow{min-height:56px;outline-offset:-4px;padding-block:9px}
+.rankRow+.rankRow{border-top:1px solid var(--light)}
+button.rankRow:hover{background:#f8f9ff}
+.rankRow>.icon{color:var(--dim);width:15px}
+.rankName{gap:10px;min-width:0}
+.fileID{font-size:12px;font-weight:600;color:#5345bf;background:#efedfd;padding:3px 7px;border-radius:6px;flex:none}
+.rankPath{font:13px/1.45 var(--mono);overflow-wrap:anywhere}
+.rankValue{position:relative;display:grid;justify-items:center;padding:4px 0;isolation:isolate}
+.rankValue b{font-size:14px;font-weight:600}
+.rankValue small{display:none}
+.rankValue.chosen:before{content:"";position:absolute;inset:0;background:linear-gradient(to right,#e5e0ff var(--share),#f5f4fc var(--share));border-radius:6px;z-index:-1}
+.chosen{color:#4a37c3}
+.activityPanel{padding:22px 25px}
+#activityBars{margin:18px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 48px}
+.activityGroup{gap:10px;font-size:13px;color:var(--dim)}
+.activityGroup span:first-child{min-width:68px}
+.activityGroup b{color:var(--ink);min-width:30px;text-align:right}
+.meter{height:10px;flex:1;border-radius:4px;background:linear-gradient(to right,#7763dd var(--share),#f1f2f8 var(--share))}
+.activityGroup:nth-child(even) .meter{background:linear-gradient(to right,#26ae9a var(--share),#f1f2f8 var(--share))}
+#activityNote{font-size:13px;color:var(--dim)}
+@media(max-width:900px){
+ .rankGrid{padding-inline:16px;gap:8px}
+ #rankNote{margin-inline:16px}
+ .activityPanel{padding:16px}
+}
+@media(max-width:710px){
+ #views{gap:12px}
+ #views button{font-size:13px;gap:5px}
+ .viewBar{margin-bottom:11px}
+ #demoPicker{font-size:0;gap:0}
+ select{font-size:12px;padding:5px}
+ #activityBars{grid-template-columns:minmax(0,1fr);gap:10px}
+ #rankHead{display:none}
+ .rankRow{grid-template-columns:repeat(4,minmax(0,1fr));padding-block:12px}
+ .rankRow:first-child{border-top:1px solid var(--light)}
+ .rankRow .rankName{grid-column:1/4}
+ .rankRow>.icon{grid-column:4;grid-row:1;justify-self:end}
+ .rankValue small{display:block;font-size:11px;text-align:center}
+ .rankValue{height:100%;align-content:center}
+ .rankRow.activityRank{grid-template-columns:minmax(0,1fr) 96px}
+ .activityRank .rankName{grid-column:auto}
+ .rankPath{font-size:12px}
+ .rankName{gap:5px}
+ #rankNote{font-size:12px}
+}
+@media(max-width:440px){
+ .viewBar{gap:6px}
+ #views .icon{display:none}
+ .rankRow{gap:5px;padding-inline:10px}
+ html:lang(en) .rankValue small{font-size:10px;line-height:1.15}
+}

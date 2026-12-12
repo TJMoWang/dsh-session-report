@@ -51,17 +51,20 @@ function display(data, kind) {
   report = data;
   view = next;
   source = kind;
+  section = view.activity ? 'ranking' : 'timeline';
+  rankOrder = view.activity ? 'count' : 'reads';
+  savedRanking = focusedFile = null;
   const sample = source === 'sample';
   $('notice').hidden = true;
   $('reset').hidden = sample;
   $('source').classList.toggle('sample',sample);
   $('paths').checked = false;
-  $('switchwrap').hidden = !data.files.some(f => f.path);
   $('query').value = '';
   drawSummary();
   const best = view.boundaries.reduce((winner,b) => !winner || b.crossingCount > winner.crossingCount ? b : winner, null);
   selected = best?.index ?? 0;
   mode = best?.crossingCount ? 'all' : 'session';
+  updateView();
   drawChart();
   select(selected, false);
   $('toast').hidden = true;
@@ -72,6 +75,12 @@ function drawSummary() {
   const data = report;
   const { reads, compactions, totals } = data;
   $('source').textContent = ui(sourceLabels[source],englishSources[source]);
+  const format = data.format === 'codex' ? 'Codex' : data.format === 'claude' ? 'Claude Code' : 'DSH';
+  document.title = ui('洄读 · ' + format + ' 会话体检',format + ' Session Report');
+  $('reportCommand').textContent = view.activity ? 'node session-report.mjs session.jsonl --json' :
+    'node session-report.mjs session.v4.jsonl.zstd --json --repeats';
+  if (view.activity) return drawActivity();
+  $('activityBars').replaceChildren();
   $('stats').replaceChildren();
   for (const [label,n] of [[ui('成功读取','Reads'),reads.ok], [ui('文件','Files'),totals.files],
     [ui('成功压缩','Compactions'),compactions.completed], [ui('同文重读','Identical rereads'),totals.same],
@@ -243,19 +252,30 @@ function row(m) {
 }
 
 function drawDetails() {
+  updateView();
+  if (isRanking()) return drawRanking();
   const b = view.boundaries[selected-1];
-  const whole = mode === 'session';
+  const whole = mode === 'session' || !!focusedFile;
   $('compareTitle').textContent = whole ? ui('全部同文重读','All identical rereads') :
     ui('第 ' + pad(selected) + ' 次压缩','Compaction ' + pad(selected));
   $('seq').textContent = whole ? '' : 'SEQ ' + b.seq;
   $('seq').hidden = whole;
+  if (focusedFile) {
+    const path = ($('paths').checked || source === 'sample') && focusedFile.path;
+    $('compareTitle').textContent = focusedFile.id + (path ? ' · ' + path : '') + ui(' · 同文重读',' · Identical rereads');
+    $('rankNote').hidden = false;
+    $('rankNote').classList.remove('partial');
+    $('rankNote').textContent = dshColumns().map(([key,label]) => label+' '+fmt(focusedFile[key])).join('  ·  ') +
+      (focusedFile.noWindow ? ui('  ·  缺可比行段 ','  ·  No comparable range ') + fmt(focusedFile.noWindow) : '');
+  }
   document.querySelector('.change').hidden = whole;
   $('boundaryLabel').textContent = whole ? ui('重读','Reread') : ui('压缩 ','Compaction ') + pad(selected);
   for (const t of tabs) {
     t.hidden = !b;
     t.setAttribute('aria-pressed', String(t.dataset.mode === mode));
   }
-  const subset = whole ? view.pairs : mode === 'all' ? b.crossing : b.direct;
+  const subset = focusedFile ? view.pairs.filter(m => m.id === focusedFile.id) :
+    whole ? view.pairs : mode === 'all' ? b.crossing : b.direct;
   const search = $('query').value.trim().toLowerCase().replace(/^l(?=\d)/,'').replaceAll('–','-');
   const filtered = search ? subset.filter(m => {
     const path = view.files.get(m.id)?.path;
@@ -286,6 +306,10 @@ function drawDetails() {
       'Checked comparable results. Different line ranges and changed text are excluded.')));
     list.append(empty);
   }
+  pagination(n);
+}
+
+function pagination(n) {
   $('pages').hidden = n <= perPage;
   $('pageCount').textContent = (page+1) + ' / ' + Math.ceil(n/perPage);
   $('prevPage').disabled = !page;
@@ -337,7 +361,7 @@ $('saveReport').onclick = () => {
   const url = URL.createObjectURL(blob);
   const anchor = el('a');
   anchor.href = url;
-  anchor.download = source === 'sample' ? 'dsh-example.json' : 'dsh-anonymous.json';
+  anchor.download = (report.format || 'dsh') + (source === 'sample' ? '-example.json' : '-anonymous.json');
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url),30000);
   tell(ui('已生成匿名报告，不含文件路径和会话正文','Report exported without paths or log text'));
@@ -356,6 +380,11 @@ $('language').onclick = () => {
   }
 };
 $('reset').onclick = () => display(example,'sample');
+$('demoSelect').onchange = e => display(e.target.value === 'dsh' ? example : activityDemos[e.target.value],'sample');
+$('timelineTab').onclick = () => switchView('timeline');
+$('fileTab').onclick = () => focusedFile ? backToRanking() : switchView('ranking');
+$('returnRank').onclick = backToRanking;
+$('order').onchange = e => { rankOrder = e.target.value; page=0; drawDetails(); };
 $('back').onclick = () => select(selected-1,true);
 $('forward').onclick = () => select(selected+1,true);
 $('guide').onclick = () => $('manual').showModal();
@@ -365,7 +394,10 @@ $('upload').onchange = e => { const file=e.target.files[0]; e.target.value=''; l
 $('busy').oncancel = stop;
 $('cancel').onclick = stop;
 $('query').oninput = () => { page=0; drawDetails(); };
-$('paths').onchange = () => { $('query').value=''; page=0; drawDetails(); };
+$('paths').onchange = () => {
+  if (savedRanking) savedRanking = {page:0,query:''};
+  $('query').value=''; page=0; drawDetails();
+};
 for (const t of tabs) t.onclick = () => { mode=t.dataset.mode; page=0; drawDetails(); };
 function flip(by) {
   page += by;

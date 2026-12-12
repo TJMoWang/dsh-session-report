@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
-<title>洄读 · DSH 会话体检</title>
+<title>洄读 · 会话体检</title>
 <style>/* STYLES */</style>
 </head>
 <body>
@@ -28,7 +28,7 @@
   <div class="shell nav">
     <div class="brand">
       <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#5843d8"/><g fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 13.5c5 0 12 13 18 13a6.5 6.5 0 1 0 0-13c-6 0-13 13-18 13l3.9-6.5z"/><path d="M18 10c2.4-1.8 4.9-2.5 7.5-2.5" stroke="#8ff4de"/></g><circle cx="27" cy="19.8" r="1.45" fill="white"/></svg>
-      <strong>洄读</strong><span>DSH 会话体检</span>
+      <strong>洄读</strong><span>会话体检</span>
     </div>
     <div class="actions">
       <button id="language" class="link" lang="en">English</button>
@@ -48,7 +48,21 @@
     <div class="stats" id="stats"></div>
     <button id="guide" class="link"><svg class="icon"><use href="#help"/></svg>怎么看这份报告</button>
   </section>
-  <section class="timeline panel" aria-labelledby="chartTitle">
+  <div class="viewBar">
+    <div id="views" role="group" aria-label="查看方式">
+      <button id="timelineTab"><svg class="icon"><use href="#activity"/></svg>压缩时间线</button>
+      <button id="fileTab"><svg class="icon"><use href="#paper"/></svg>文件排行</button>
+    </div>
+    <label id="demoPicker">切换示例<select id="demoSelect" aria-label="切换示例">
+      <option value="dsh">DSH v4</option><option value="codex">Codex</option><option value="claude">Claude Code</option>
+    </select></label>
+  </div>
+  <section id="activityPanel" class="panel activityPanel" aria-labelledby="activityTitle" hidden>
+    <h2 id="activityTitle"></h2>
+    <div id="activityBars"></div>
+    <p id="activityNote"></p>
+  </section>
+  <section id="timeline" class="timeline panel" aria-labelledby="chartTitle">
     <div class="chart-head">
       <h2 id="chartTitle">压缩时间线</h2>
       <div class="legend"><span class="dot"></span>仅跨一次<span class="dot far"></span>跨多次</div>
@@ -60,6 +74,7 @@
   <section class="detail panel" aria-labelledby="compareTitle">
     <div class="detail-head">
       <div class="headline">
+        <button id="returnRank" class="link" hidden><svg class="icon"><use href="#prev"/></svg>返回排行</button>
         <div class="change">
           <button class="square" id="back" aria-label="上一次压缩"><svg class="icon"><use href="#prev"/></svg></button>
           <button class="square" id="forward" aria-label="下一次压缩"><svg class="icon"><use href="#next"/></svg></button>
@@ -72,17 +87,20 @@
         <button data-mode="adjacent">仅相邻两段</button>
         <button data-mode="session">整份会话</button>
       </div>
+      <label id="sortWrap" hidden>排序<select id="order"></select></label>
     </div>
+    <p id="rankNote" hidden></p>
     <div class="tools">
       <label class="find"><svg class="icon"><use href="#search"/></svg><input type="search" id="query" placeholder="搜索文件或行号" aria-label="搜索文件或行号" maxlength="130" autocomplete="off" spellcheck="false"></label>
       <span class="found" id="found" role="status"></span>
       <label class="toggle" id="switchwrap"><input type="checkbox" id="paths" role="switch"><i></i>显示路径</label>
     </div>
     <div class="headings grid"><span>文件</span><span>行号</span><div class="pair"><span>上次读取</span><span id="boundaryLabel"></span><span>再次读取</span></div><span>间隔</span><span></span></div>
+    <div id="rankHead" class="rankGrid" hidden></div>
     <div id="rows"></div>
     <div id="pages" hidden><button class="button" id="prevPage">上一页</button><span id="pageCount"></span><button class="button" id="nextPage">下一页</button></div>
   </section>
-  <footer><span>同文重读按相同路径、相同行号和相同文字核对。重读本身无法证明内容遗忘。</span><span>可拖入 .jsonl、.zstd、.zst 或报告 .json</span></footer>
+  <footer><span id="dshFoot">同文重读按相同路径、相同行号和相同文字核对。重读本身无法证明内容遗忘。</span><span>可拖入 .jsonl、.zstd、.zst 或报告 .json</span></footer>
 </main>
 <div id="drop" hidden><svg class="icon"><use href="#open"/></svg>松开以分析这份本机日志</div>
 <div id="tip" role="tooltip" hidden></div>
@@ -90,13 +108,16 @@
 <dialog id="busy"><h2>正在本机分析</h2><progress max="1"></progress><p>日志留在这台设备上。</p><button id="cancel" class="button">取消分析</button></dialog>
 <dialog id="manual">
   <div class="modal-head"><h2>怎么看这份报告</h2><button class="square" id="closeManual" aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button></div>
+  <div id="dshGuide">
   <p>选择一根柱子，查看哪些读取分别发生在这次压缩之前和之后。相同文件、起止行和返回文字都一致才计一次重读。展开行可查看两次结果的事件序号。</p>
   <h3>三个范围</h3>
   <p><b>跨过本次</b>包含中间还经历过其他压缩的记录。<b>仅相邻两段</b>只保留中间恰好一次压缩的记录。<b>整份会话</b>还包含同段重读，每对只算一次。每次成功压缩开启下一段。</p>
+  <p>文件排行按完整路径分开计数。点击文件可看整份会话里该文件的同文重读。</p>
+  </div>
   <h3>本次统计</h3><p id="more"></p>
   <h3>使用本地文件</h3>
-  <p>打开或拖入 DSH v4 完整日志，或带重读明细的 JSON 报告。默认匿名，显示路径只对当前文件生效。导出时始终移除文件路径和正文。返回示例可移除当前报告。</p>
-  <p>命令行生成可导入的报告</p><code>node session-report.mjs session.v4.jsonl.zstd --json --repeats</code>
+  <p>打开或拖入 DSH v4、Codex、Claude Code 的 JSONL 日志，或导出的 JSON 报告。真实路径默认隐藏，仅对当前文件开启。导出时移除路径和正文。返回示例可移除当前报告。</p>
+  <p>命令行生成可导入的报告</p><code id="reportCommand">node session-report.mjs session.v4.jsonl.zstd --json --repeats</code>
 </dialog>
 <script id="sample" type="application/json">/* SAMPLE */</script>
 <script id="initial" type="application/json">/* INITIAL */</script>

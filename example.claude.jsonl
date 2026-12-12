@@ -1,0 +1,8 @@
+{"type":"user","sessionId":"synthetic-claude-demo","message":{"role":"user","content":"Check the sample parser."}}
+{"type":"assistant","sessionId":"synthetic-claude-demo","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_demo1","name":"Read","input":{"file_path":"/workspace/src/parser.ts","offset":1,"limit":12}}]}}
+{"type":"user","sessionId":"synthetic-claude-demo","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_demo1","content":"Synthetic parser example."}]}}
+{"type":"assistant","sessionId":"synthetic-claude-demo","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_demo2","name":"Bash","input":{"command":"node --version"}}]}}
+{"type":"user","sessionId":"synthetic-claude-demo","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_demo2","content":"v24.0.0"}]}}
+{"type":"system","sessionId":"synthetic-claude-demo","subtype":"compact_boundary","compactMetadata":{"trigger":"manual"}}
+{"type":"assistant","sessionId":"synthetic-claude-demo","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_demo3","name":"Read","input":{"file_path":"/workspace/src/parser.ts","offset":13,"limit":12}}]}}
+{"type":"user","sessionId":"synthetic-claude-demo","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_demo3","is_error":true,"content":"Synthetic read failure."}]}}

@@ -1,5 +1,50 @@
 // Pure data layer shared by the offline viewer and its Node tests.
+function activityView(report) {
+  const check = ok => { if (!ok) throw Error('活动报告字段缺失或无效。'); };
+  const shape = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
+    Object.keys(obj).every(k => keys.includes(k));
+  const integer = n => Number.isSafeInteger(n) && n >= 0;
+  check(shape(report,['format','basis','events','compactions','groups','files','fileCount']));
+  check(['codex','claude'].includes(report.format) && (report.basis === 'calls' ||
+    (report.format === 'codex' && report.basis === 'items')));
+  check(integer(report.events) && report.events > 0 && integer(report.compactions) && report.compactions <= report.events);
+  check(Array.isArray(report.files) && Array.isArray(report.groups) && integer(report.fileCount) && report.files.length <= report.fileCount);
+  const allowed = new Set(['command','read','search','edit','mcp','agent','other']);
+  let actions = 0;
+  for (const g of report.groups) {
+    check(shape(g,['kind','count']) && allowed.delete(g.kind) && integer(g.count) && g.count > 0);
+    actions += g.count;
+  }
+  check(integer(actions));
+  const reads = report.groups.find(g => g.kind === 'read')?.count || 0;
+  let remaining = reads;
+  const files = new Map(), paths = new Set();
+  for (const f of report.files) {
+    check(shape(f,['id','count','path']) && integer(f.count) && f.count > 0 && typeof f.id === 'string' &&
+      /^F[1-9]\d*$/.test(f.id) && Number(f.id.slice(1)) <= report.fileCount && !files.has(f.id));
+    if (Object.hasOwn(f,'path')) {
+      check(typeof f.path === 'string' && f.path.length > 0 && !paths.has(f.path) &&
+        !/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(f.path));
+      paths.add(f.path);
+    }
+    files.set(f.id,f);
+    remaining -= f.count;
+  }
+  check(remaining >= report.fileCount - files.size);
+  return { activity:true, files, boundaries:[], pairs:[] };
+}
+
+function rankFiles(files, key, search, visiblePaths) {
+  const q = search.trim().toLowerCase();
+  const exactId = /^f[1-9]\d*$/.test(q);
+  return files.filter(f => exactId ? f.id.toLowerCase() === q :
+    !q || f.id.toLowerCase().includes(q) || (visiblePaths && f.path?.toLowerCase().includes(q)))
+    .sort((a,b) => b[key]-a[key] || (b.reads || 0)-(a.reads || 0) ||
+      (b.same || 0)-(a.same || 0) || Number(a.id.slice(1))-Number(b.id.slice(1)));
+}
+
 function buildView(report) {
+  if (report?.format) return activityView(report);
   function check(ok, message = '报告字段缺失或统计不一致，请重新生成完整的 JSON 报告。') {
     if (!ok) throw new Error(message);
   }

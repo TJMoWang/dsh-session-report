@@ -10,6 +10,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const worker = [
   read('./web/vendor/zstd.js'),
   read('./report.mjs').replace(/^import .*$/gm, '').replace(/^export /gm, ''),
+  ...['codex.mjs','claude.mjs','formats.mjs'].map(name => read(name).replace(/^import .*$/gm,'').replace(/^export /gm,'')),
   read('./web/worker.js'),
 ].join('\n');
 const sample = read('./example.jsonl').replaceAll('SYNTHETIC', '合成数据');

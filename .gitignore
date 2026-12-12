@@ -1,6 +1,8 @@
 # Do not include local session logs or reports.
 *.jsonl
 !example.jsonl
+!example.codex.jsonl
+!example.claude.jsonl
 *.zstd
 *.zst
 *.log

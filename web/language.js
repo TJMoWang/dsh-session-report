@@ -4,8 +4,13 @@
 let english = false;
 const ui = (zh, en) => english ? en : zh;
 const englishLabels = new Map([
-  ['洄读 · DSH 会话体检', 'DSH Session Report'],
-  ['DSH 会话体检', 'DSH Session Report'],
+  ['洄读 · 会话体检', 'Session Report'],
+  ['会话体检', 'Session Report'],
+  ['查看方式', 'View'],
+  ['文件排行', 'File ranking'],
+  ['返回排行', 'Back to ranking'],
+  ['切换示例', 'Demo'],
+  ['排序', 'Sort by'],
   ['仅在本机处理', 'Processed locally'],
   ['导出不含路径和正文的 JSON 报告', 'Export JSON without paths or log text'],
   ['导出匿名报告', 'Export report'],
@@ -49,8 +54,10 @@ const englishLabels = new Map([
   ['还包含同段重读，每对只算一次。每次成功压缩开启下一段。', ' counts each pair once, including pairs within a segment. A completed compaction starts a new segment.'],
   ['本次统计', 'Session details'],
   ['使用本地文件', 'Local files'],
-  ['打开或拖入 DSH v4 完整日志，或带重读明细的 JSON 报告。默认匿名，显示路径只对当前文件生效。导出时始终移除文件路径和正文。返回示例可移除当前报告。',
-    'Open or drop a complete DSH v4 log or a JSON report with reread details. Paths are hidden by default. Show paths applies only to the current file. Exports omit paths and log text. Back to demo clears the current report.'],
+  ['文件排行按完整路径分开计数。点击文件可看整份会话里该文件的同文重读。',
+    'File ranking counts each full path separately. Choose a file to see all its identical rereads across the session.'],
+  ['打开或拖入 DSH v4、Codex、Claude Code 的 JSONL 日志，或导出的 JSON 报告。真实路径默认隐藏，仅对当前文件开启。导出时移除路径和正文。返回示例可移除当前报告。',
+    'Open or drop a DSH v4, Codex or Claude Code JSONL log or an exported JSON report. Paths start hidden. Show paths applies only to this file. Exports omit paths and log text. Back to demo clears the current report.'],
   ['命令行生成可导入的报告', 'Generate a report for this viewer'],
 ]);
 

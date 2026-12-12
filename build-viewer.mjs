@@ -2,24 +2,36 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { analyze } from './report.mjs';
+import { analyzeLog } from './formats.mjs';
 import { demoEvents } from './web/demo.mjs';
 import { readEvents } from './input.mjs';
 
 const url = name => new URL(name, import.meta.url);
-const read = name => readFile(url(name), 'utf8');
+const read = async name => (await readFile(url(name), 'utf8')).replaceAll('\r\n', '\n');
 
 export async function buildViewer(initial = null) {
   const demo = await analyze(demoEvents(), { paths: true, repeats: true, top: Number.MAX_SAFE_INTEGER });
   const core = (await read('report.mjs')).replace("import { createHash } from 'node:crypto';", '')
     .replace('export async function analyze', 'async function analyze');
   if (/^(?:import|export) /m.test(core)) throw Error('Unexpected worker dependency in report.mjs');
+  const adapters = await Promise.all(['codex.mjs','claude.mjs','formats.mjs'].map(async name => {
+    const source = (await read(name)).replace(/^import \{ [a-zA-Z]+ \} from '\.\/(report|claude|codex)\.mjs';$/gm, '')
+      .replace(/^export async function /gm, 'async function ');
+    if (/^(?:import|export) /m.test(source)) throw Error('Unexpected worker dependency in ' + name);
+    return source;
+  }));
+  const activities = {};
+  for (const format of ['codex','claude']) {
+    activities[format] = await analyzeLog(readEvents(url('example.' + format + '.jsonl')), {paths:true});
+  }
   const parts = {
     STYLES: await read('web/style.css'),
     CODE: [(await read('diagnostics.mjs')).replace('export function englishDiagnostic', 'function englishDiagnostic'),
-      await read('web/model.js'), await read('web/language.js'), await read('web/app.js')].join('\n'),
+      'const activityDemos = ' + JSON.stringify(activities).replaceAll('<', '\\u003c') + ';',
+      await read('web/model.js'), await read('web/language.js'), await read('web/files.js'), await read('web/app.js')].join('\n'),
     SAMPLE: JSON.stringify(demo).replaceAll('<', '\\u003c'),
     INITIAL: JSON.stringify(initial).replaceAll('<', '\\u003c'),
-    WORKER: [await read('web/vendor/zstd.js'), core, await read('web/worker.js')].join('\n'),
+    WORKER: [await read('web/vendor/zstd.js'), core, ...adapters, await read('web/worker.js')].join('\n'),
   };
   let html = await read('web/template.html');
   // Keep the charset declaration in the first 1024 bytes, ahead of the full license.
@@ -45,9 +57,9 @@ async function main() {
   let initial = null;
   if (snapshot) {
     try {
-      initial = await analyze(readEvents(args[1]), {paths:false, repeats:true, top:Number.MAX_SAFE_INTEGER});
+      initial = await analyzeLog(readEvents(args[1]), {paths:false, repeats:true, top:Number.MAX_SAFE_INTEGER});
     } catch {
-      console.error('无法生成快照，请检查 DSH v4 日志是否完整。\nCannot create snapshot. Check that the DSH v4 log is complete.');
+      console.error('无法生成快照，请检查日志格式与完整性。\nCannot create snapshot. Check the log format and completeness.');
       process.exit(1);
     }
   }

@@ -1,6 +1,6 @@
 import { englishDiagnostic } from './diagnostics.mjs';
 import { readEvents, InputError } from './input.mjs';
-import { analyze } from './report.mjs';
+import { analyzeLog } from './formats.mjs';
 
 const args = process.argv.slice(2);
 const langAt = args.indexOf('--lang');
@@ -9,19 +9,21 @@ const en = lang === 'en';
 const help = (en ? [
   'DSH Session Report · Local preview',
   'node session-report.mjs <log> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
-  'Provide one complete DSH v4 log with its session header (.jsonl, .jsonl.zstd or .jsonl.zst).',
+  'Open a DSH v4 log, Codex rollout or Claude Code transcript (.jsonl, .jsonl.zstd or .jsonl.zst).',
+  'Codex and Claude Code show activity only. --segments and --repeats apply only to DSH.',
   '--lang en selects English. The default is Chinese (--lang zh).',
   '--paths adds local file paths alongside anonymous IDs. Keep this output private.',
   '--top N limits the file table. Use 0 to hide it. --segments compares segments between compactions.',
   '--repeats lists repeated line ranges and the event numbers of both reads and intervening compactions.',
-  '--json outputs structured data, always including segments. Add --repeats to import it into the viewer.',
+  '--json exports activity reports directly. DSH reports include segments and need --repeats for the viewer.',
 ] : [
   'DSH v4 会话体检 · 本地试验版',
   'node session-report.mjs <日志文件> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
-  '接受 .jsonl / .jsonl.zstd / .jsonl.zst。每次读取一份带 session 头的完整日志。',
+  '接受 .jsonl / .jsonl.zstd / .jsonl.zst。每次读取一份完整日志。DSH v4 需要 session 头。',
+  '也可打开 Codex 或 Claude Code JSONL 查看活动统计。--segments 和 --repeats 仅适用于 DSH v4。',
   '--lang en 切换英文，默认中文（--lang zh）。',
   '默认用编号代替路径，--paths 显示原始路径，仅供本机查看。',
-  '--top N 控制榜单行数，0 隐藏榜单。--segments 展开分段对比。--json 始终含分段数据。',
+  '--top N 控制榜单行数，0 隐藏榜单。--json 导出活动报告。DSH 报告含分段数据，导入页面时还需 --repeats。',
   '--repeats 展开每次同文重读的行号、两次结果和中间成功压缩的事件序号。',
 ]).join('\n');
 
@@ -122,6 +124,25 @@ function render({ events, seeded, requests: q, reads: r, compactions: c, totals:
   return lines.join('\n');
 }
 
+function renderActivity(data) {
+  const codex = data.format === 'codex';
+  const names = {command:'命令',read:'读取',search:'搜索',edit:'编辑',mcp:'MCP',agent:'子任务',other:'其他'};
+  const label = codex ? 'Codex' : 'Claude Code';
+  const basis = data.basis === 'items' ? (en ? 'Recorded actions' : '记录的操作') : (en ? 'Tool calls' : '工具请求');
+  const lines = [label + (en ? ' · Activity preview' : ' · 活动预览'),
+    (en ? 'Records ' : '记录数 ') + data.events + (en ? ' · Compaction markers ' : ' · 压缩标记 ') + data.compactions,
+    basis + '  ' + data.groups.map(g => (en ? g.kind : names[g.kind]) + ' ' + g.count).join('  ·  '),
+    (en ? 'Paths shown ' : '已列路径 ') + data.files.length + ' / ' + data.fileCount];
+  if (data.files.length) {
+    lines.push('ID\t' + (codex ? (en ? 'Read hints' : '读取线索') : (en ? 'Read requests' : '读取请求')) +
+      (data.files[0].path ? (en ? '\tLocal path (keep private)' : '\t本机路径（请勿转发）') : ''));
+    for (const f of data.files) lines.push(f.id + '\t' + f.count + (f.path ? '\t' + JSON.stringify(f.path) : ''));
+  }
+  lines.push(en ? 'Only identifiable paths are listed. Successful reads and identical rereads cannot be inferred.'
+    : '只列出可识别路径。未识别到路径不代表没读文件，无法据此统计成功读取或同文重读。');
+  return lines.join('\n');
+}
+
 if (!['en', 'zh'].includes(lang) || args.lastIndexOf('--lang') !== langAt) {
   console.error(en ? 'Specify --lang only once.' : 'Use --lang en or --lang zh once. 请选择一次 --lang en 或 --lang zh。');
   process.exitCode = 1;
@@ -130,8 +151,9 @@ if (!['en', 'zh'].includes(lang) || args.lastIndexOf('--lang') !== langAt) {
 } else {
   try {
     const options = parseArgs(args);
-    const report = await analyze(readEvents(options.file), options);
-    console.log(options.json ? JSON.stringify(report, null, 2) : render(report, options.segments));
+    const report = await analyzeLog(readEvents(options.file), options);
+    console.log(options.json ? JSON.stringify(report, null, 2) :
+      report.format ? renderActivity(report) : render(report, options.segments));
   } catch (error) {
     console.error(diagnostic(error));
     process.exitCode = 1;

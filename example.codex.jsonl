@@ -1,0 +1,6 @@
+{"type":"session_meta","payload":{"id":"synthetic-demo"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"demo-1","status":"completed","parsed_cmd":[{"type":"read","path":"/demo/src/parser.ts"}]}}}
+{"type":"compacted","payload":{}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"ContextCompaction","id":"demo-2"}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"demo-3","status":"completed"}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"demo-4","status":"completed","parsed_cmd":[{"type":"read","path":"/demo/src/parser.ts"}]}}}
