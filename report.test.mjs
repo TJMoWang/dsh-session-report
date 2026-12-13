@@ -84,6 +84,25 @@ test('PTC reads use their own subcall IDs and can match native results', async (
   assert.equal(r.totals.same, 1);
 });
 
+test('read order counts all successful files and nested results, excluding skipped, unknown and search calls', async () => {
+  const s = session();
+  s.read(window());
+  s.compact('ok');
+  s.finish(s.start('grep'), window());
+  s.finish(s.start('glob'), window());
+  s.finish(s.start(), null, true, 'TOOL_NOT_STARTED');
+  s.finish(s.start(), null, true, 'TOOL_OUTCOME_UNKNOWN');
+  s.read({ path: '/other', lines: [] });
+  const nested = { subCallId: 'a', name: 'read', rootCallId: 'root', parentCallId: 'p' };
+  s.emit('tool/ptc-dispatch-start', nested);
+  s.emit('tool/ptc-dispatch', { ...nested, meta: window(5, 'new', '/other'), isError: false });
+  s.read(window());
+  const r = await analyze(s.rows, { repeats: true });
+  assert.equal(r.segments[1].reads, 3);
+  assert.equal(r.repeats.length, 1);
+  assert.equal(r.repeats[0].readAfterCompaction, 3);
+});
+
 test('absent metadata is not evidence of repetition, and top never changes totals', async () => {
   const s = session();
   s.read(); s.read({ path: 'PRIVATE', lines: [] }); s.read({ path: 'PRIVATE' });
@@ -125,7 +144,9 @@ test('default CLI and JSON output never print the example path or content', () =
   assert.match(expanded.stdout, /来自上段/);
   assert.match(expanded.stdout, /F1\t1-1\t1\t8\t1\t6\t6/);
   assert.doesNotMatch(expanded.stdout, /demo\.txt|SYNTHETIC/);
-  assert.equal(JSON.parse(run('example.jsonl', '--json', '--repeats').stdout).repeats[0].resultSeq, 8);
+  const [pair] = JSON.parse(run('example.jsonl', '--json', '--repeats').stdout).repeats;
+  assert.equal(pair.resultSeq, 8);
+  assert.equal(pair.readAfterCompaction, 1);
 });
 
 test('CLI fails without partial output, private file names or a stack trace', () => {

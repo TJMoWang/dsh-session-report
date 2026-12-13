@@ -125,7 +125,8 @@ function buildView(report) {
   }
 
   const pairs = repeats.map(row => {
-    counts(row, ['previousResultSeq', 'resultSeq', 'compactions'], ['id', 'range', 'firstEndSeq', 'lastEndSeq']);
+    counts(row, ['previousResultSeq', 'resultSeq', 'compactions'],
+      ['id', 'range', 'firstEndSeq', 'lastEndSeq'], ['readAfterCompaction']);
     check(validFileId(row.id) && typeof row.range === 'string' && /^[1-9]\d*-[1-9]\d*$/.test(row.range));
     const [a, b] = row.range.split('-').map(Number);
     check(integer(a) && integer(b) && a <= b);
@@ -134,6 +135,10 @@ function buildView(report) {
     check(row.compactions === to - from);
     check(row.firstEndSeq === (from === to ? null : segments[from + 1].startSeq - 1));
     check(row.lastEndSeq === (from === to ? null : segments[to].startSeq - 1));
+    if (own(row, 'readAfterCompaction')) {
+      const n = row.readAfterCompaction;
+      check(from < to && integer(n) && n > 0 && n <= segments[to].reads);
+    }
     return { ...row, from, to };
   }).sort((a, b) => a.resultSeq - b.resultSeq);
 
@@ -150,8 +155,8 @@ function buildView(report) {
       buckets[from].evidence++;
       stats.evidence++;
     }
-    seen.set(previousResultSeq, true);
-    seen.set(resultSeq, true);
+    if (!seen.has(previousResultSeq)) seen.set(previousResultSeq, { segment:from });
+    seen.set(resultSeq, { segment:to, order:pair.readAfterCompaction });
     latest.set(key, resultSeq);
     buckets[to].evidence++;
     stats.evidence++;
@@ -165,6 +170,24 @@ function buildView(report) {
       if (buckets[to + 1]) buckets[to + 1].delta--;
     }
     byFile.set(id, stats);
+  }
+  // A position must leave room for every known read before and after it.
+  // Reports from older viewers have no positions. Never infer one from a row index.
+  let activeSegment = -1, minimum = 0, remainingEvidence = 0;
+  for (const [seq, {segment, order}] of [...seen].sort((a,b) => a[0]-b[0])) {
+    if (segment !== activeSegment) {
+      activeSegment = segment;
+      minimum = 0;
+      remainingEvidence = buckets[segment].evidence;
+    }
+    minimum++;
+    remainingEvidence--;
+    if (order === undefined) continue;
+    const section = segments[segment];
+    const end = segment + 1 < segments.length ? segments[segment+1].startSeq - 1 : events;
+    check(order >= minimum && order + remainingEvidence <= section.reads);
+    check(order <= seq - section.startSeq + 1 && section.reads - order <= end - seq - 1);
+    minimum = order;
   }
   check(byFile.size <= totals.multipleReads);
   for (const f of listed) {

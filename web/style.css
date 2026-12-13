@@ -89,7 +89,7 @@ h2{font-size:17px}
 .tabs button{padding:5px 14px;border-radius:7px;font-weight:500}
 .tabs button[aria-pressed=true]{background:white;color:var(--violet);font-weight:600;box-shadow:0 1px 4px #2b375b1c}
 .tabs button:hover{color:var(--violet)}
-.tools{gap:12px;padding:0 25px 18px;font-size:13px;color:var(--dim)}
+.tools{gap:12px;flex-wrap:wrap;padding:0 25px 18px;font-size:13px;color:var(--dim)}
 .find{width:225px;gap:7px;border:1px solid var(--stroke);padding:0 10px;border-radius:8px}
 .find input{min-width:0;width:100%;height:33px;padding:0;outline:none;border:none;background:transparent;color:var(--ink)}
 .find:focus-within{border-color:var(--violet);box-shadow:0 0 0 3px var(--tint)}
@@ -132,6 +132,11 @@ h2{font-size:17px}
 .result .pair:before{content:"";position:absolute;top:0;bottom:-1px;left:50%;border-left:1px dashed #cbcee8}
 .within .point,.within .pair:before{display:none}
 .gap{justify-self:center;background:var(--fill);color:var(--signal);font-size:12px;font-weight:600;border-radius:6px;padding:3px 10px;white-space:nowrap}
+.gap:has(.position){display:grid;justify-items:center;padding:3px 6px;line-height:1.5}
+.position{font-weight:500;font-size:11px}
+.orderNote{color:var(--violet);font-weight:600}
+#readOrder{font-weight:500;max-width:100%}
+#readOrder:has(option:checked:not([value="0"])){background:var(--tint);color:var(--violet);border-color:#bab2ff}
 .result>.icon{color:#75819b;width:16px;transition:transform .17s}
 .result[aria-expanded=true]>.icon{transform:rotate(180deg)}
 .evidence{color:#4b5772;padding:14px 26px 17px;background:#f7f8fe;line-height:1.85;font-size:13px;overflow-wrap:anywhere}

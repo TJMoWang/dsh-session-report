@@ -59,6 +59,7 @@ function display(data, kind) {
   $('reset').hidden = sample;
   $('source').classList.toggle('sample',sample);
   $('paths').checked = false;
+  $('readOrder').value = '0';
   $('query').value = '';
   drawSummary();
   const best = view.boundaries.reduce((winner,b) => !winner || b.crossingCount > winner.crossingCount ? b : winner, null);
@@ -225,6 +226,10 @@ function row(m) {
   const gap = el('span','gap',m.compactions ? ui('跨 ' + m.compactions + ' 次',
     m.compactions + (m.compactions === 1 ? ' compaction' : ' compactions')) : ui('同一段','Same segment'));
   if (m.compactions > 1) toggle.classList.add('far');
+  if (m.readAfterCompaction) {
+    const n = fmt(m.readAfterCompaction);
+    gap.append(el('small','position',ui('压缩后第 ' + n + ' 次', 'Read #' + n)));
+  }
   if (!m.compactions) toggle.classList.add('within');
   toggle.append(label,range,pair,gap,icon('down'));
   const more = el('div','evidence');
@@ -242,6 +247,13 @@ function row(m) {
     m.compactions + ' compactions ended in between (first #' + m.firstEndSeq + ', last #' + m.lastEndSeq + ').';
   more.append(el('p','',ui(sentence, m.id + ' returned identical text for lines ' + m.range.replace('-', '–') +
     '. Previous result #' + m.previousResultSeq + '. ' + between + ' Next result #' + m.resultSeq + '.')));
+  if (m.compactions) {
+    const n = m.readAfterCompaction;
+    more.append(el('p','orderNote', n === undefined ?
+      ui('这份报告没有记录读取顺序。重新打开原日志可补算。','Read position is unknown. Open the original log to calculate it.') :
+      ui('从第 ' + m.to + ' 次压缩结束算起，#' + m.resultSeq + ' 是所有文件中第 ' + fmt(n) + ' 次成功读取。',
+        'Event #' + m.resultSeq + ' was successful read #' + fmt(n) + ' across all files after compaction ' + m.to + '.')));
+  }
   if (displayPath) more.append(el('code','fullpath',path));
   toggle.onclick = () => {
     more.hidden = !more.hidden;
@@ -276,23 +288,33 @@ function drawDetails() {
   }
   const subset = focusedFile ? view.pairs.filter(m => m.id === focusedFile.id) :
     whole ? view.pairs : mode === 'all' ? b.crossing : b.direct;
+  const order = $('readOrder');
+  const eligible = focusedFile ? subset : view.pairs;
+  order.hidden = !eligible.some(m => m.compactions) || eligible.some(m => m.compactions && !m.readAfterCompaction);
+  const limit = order.hidden ? 0 : Number(order.value);
+  const ordered = limit ? subset.filter(m => m.readAfterCompaction && m.readAfterCompaction <= limit) : subset;
   const search = $('query').value.trim().toLowerCase().replace(/^l(?=\d)/,'').replaceAll('–','-');
-  const filtered = search ? subset.filter(m => {
+  const filtered = search ? ordered.filter(m => {
     const path = view.files.get(m.id)?.path;
     const visible = $('paths').checked || source === 'sample' ? path : '';
     return [m.id,m.range,visible ?? '','#'+m.previousResultSeq,'#'+m.resultSeq]
       .some(x=>x.toLowerCase().includes(search));
-  }) : subset;
+  }) : ordered;
   const n = filtered.length;
   $('found').textContent = pairCount(n);
   const list = $('rows');
   list.replaceChildren(...filtered.slice(page*perPage,(page+1)*perPage).map(row));
   if (!n) {
     const empty = el('div','empty');
-    empty.append(el('strong','',search ? ui('没有匹配的文件或行号','No matching files or lines') :
+    empty.append(el('strong','',limit && !ordered.length ? ui('这个范围没有符合读取顺序的重读','No rereads match this position in this view') :
+      search ? ui('没有匹配的文件或行号','No matching files or lines') :
       whole ? ui('未发现同文重读','No identical rereads found') : ui('这个范围内没有同文重读','No identical rereads in this view')));
     const other = !whole && mode === 'adjacent' && b.crossingCount;
-    if (search || !whole) {
+    if (limit && !ordered.length) {
+      const clear = el('button','link',ui('取消顺序筛选','Clear position filter'));
+      clear.onclick = () => { order.value = '0'; page = 0; drawDetails(); };
+      empty.append(clear);
+    } else if (search || !whole) {
       const act = el('button','link',search ? ui('清除搜索','Clear search') :
         other ? ui('查看跨过本次的全部重读','Show all pairs across this compaction') : ui('查看整份会话','View full session'));
       act.onclick = () => {
@@ -302,6 +324,11 @@ function drawDetails() {
         drawDetails();
       };
       empty.append(act);
+    } else if (focusedFile?.changed) {
+      const changes = focusedFile.changed;
+      empty.append(el('span','',ui('有 ' + fmt(changes) + ' 次重读时，行号相同，返回的文字变了。',
+        changes === 1 ? 'The same lines were read again once, but the text changed.' :
+          'The same lines returned different text ' + fmt(changes) + ' times.')));
     } else empty.append(el('span','',ui('已核对可比较的读取结果。分段读取和内容变化均不计入。',
       'Checked comparable results. Different line ranges and changed text are excluded.')));
     list.append(empty);
@@ -385,6 +412,7 @@ $('timelineTab').onclick = () => switchView('timeline');
 $('fileTab').onclick = () => focusedFile ? backToRanking() : switchView('ranking');
 $('returnRank').onclick = backToRanking;
 $('order').onchange = e => { rankOrder = e.target.value; page=0; drawDetails(); };
+$('readOrder').onchange = () => { page=0; drawDetails(); };
 $('back').onclick = () => select(selected-1,true);
 $('forward').onclick = () => select(selected+1,true);
 $('guide').onclick = () => $('manual').showModal();

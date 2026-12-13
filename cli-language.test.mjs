@@ -34,7 +34,9 @@ test('English translates summaries, headings and path warning while preserving a
   assert.match(en, /Read requests 3/);
   assert.match(en, /Identical rereads 1/);
   assert.match(en, /Previous segment/);
-  assert.match(en, /F1\t1-1\t1\t8\t1\t6\t6/);
+  assert.match(en, /Successful read # after last compaction/);
+  assert.match(en, /F1\t1-1\t1\t8\t1\t6\t6\t1$/m);
+  assert.match(zh, /末次压缩后第几次成功读取/);
   assert.doesNotMatch(en, /demo\.txt|SYNTHETIC|\p{Script=Han}/u);
   const paths = output('--lang', 'en', '--paths', ...args);
   assert.match(paths, /keep private/);

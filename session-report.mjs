@@ -7,7 +7,7 @@ const langAt = args.indexOf('--lang');
 const lang = langAt < 0 ? 'zh' : args[langAt + 1];
 const en = lang === 'en';
 const help = (en ? [
-  'DSH Session Report · Preview 2',
+  'DSH Session Report · Development build',
   'node session-report.mjs <log> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
   'Open a DSH v4 log, Codex rollout or Claude Code transcript (.jsonl, .jsonl.zstd or .jsonl.zst).',
   'Codex and Claude Code show activity only. --segments and --repeats apply only to DSH.',
@@ -17,7 +17,7 @@ const help = (en ? [
   '--repeats lists repeated line ranges and the event numbers of both reads and intervening compactions.',
   '--json exports activity reports directly. DSH reports include segments and need --repeats for the viewer.',
 ] : [
-  '洄读 · 会话体检 · Preview 2',
+  '洄读 · 会话体检 · 开发版',
   'node session-report.mjs <日志文件> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
   '接受 .jsonl / .jsonl.zstd / .jsonl.zst。每次读取一份完整日志。DSH v4 需要 session 头。',
   '也可打开 Codex 或 Claude Code JSONL 查看活动统计。--segments 和 --repeats 仅适用于 DSH v4。',
@@ -111,11 +111,11 @@ function render({ events, seeded, requests: q, reads: r, compactions: c, totals:
   }
   if (repeats?.length) {
     lines.push('', en ? 'Identical rereads (event numbers match seq in the log)' : '同文重读明细（序号对应日志中的 seq）',
-      en ? 'ID\tLines\tPrior result\tNew result\tCompactions\tFirst end\tLast end'
-        : '编号\t行号\t上次结果\t本次结果\t跨压缩次数\t首次压缩结束\t末次压缩结束');
+      en ? 'ID\tLines\tPrior result\tNew result\tCompactions\tFirst end\tLast end\tSuccessful read # after last compaction'
+        : '编号\t行号\t上次结果\t本次结果\t跨压缩次数\t首次压缩结束\t末次压缩结束\t末次压缩后第几次成功读取');
     for (const m of repeats) {
       lines.push([m.id, m.range, m.previousResultSeq, m.resultSeq, m.compactions,
-        m.firstEndSeq ?? '-', m.lastEndSeq ?? '-'].join('\t'));
+        m.firstEndSeq ?? '-', m.lastEndSeq ?? '-', m.readAfterCompaction ?? '-'].join('\t'));
     }
   }
   lines.push('', en

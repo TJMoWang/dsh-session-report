@@ -92,9 +92,32 @@ test('opt-in repeat evidence uses result seqs, skips failed boundaries, and reda
   assert.equal(r.repeats.length, r.totals.same);
   assert.doesNotMatch(JSON.stringify(r), /PRIVATE_/);
   assert.deepEqual(r.repeats.map(m => [m.id, m.range, m.previousResultSeq, m.resultSeq,
-    m.compactions, m.firstEndSeq, m.lastEndSeq]), [
-    ['F1', '11-11', a, b, 0, null, null],
-    ['F1', '11-11', b, c, 2, start, end],
-    ['F1', '11-11', c, d, 1, boundary, boundary],
+    m.compactions, m.firstEndSeq, m.lastEndSeq, m.readAfterCompaction]), [
+    ['F1', '11-11', a, b, 0, null, null, undefined],
+    ['F1', '11-11', b, c, 2, start, end, 1],
+    ['F1', '11-11', c, d, 1, boundary, boundary, 1],
   ]);
+});
+
+test('rank reads by successful return since the last completed compaction, even for a distant pair', async () => {
+  const s = fixture();
+  s.read(1); s.read(2);
+  s.compact();
+  s.read(3); s.read(4);
+  const finishSecond = s.begin();
+  const finishFirst = s.begin();
+  const end = s.compact() - 1;
+  s.read(1, 'failed', true);
+  s.read(); // A successful result with no path still occupies position 1.
+  const first = finishFirst(1);
+  s.compact('failed');
+  const local = s.read(1);
+  s.emit('compaction/start', { compactionId: 'open' });
+  const second = finishSecond(2);
+  const r = await analyze(s.rows, { top: 0, repeats: true });
+  assert.deepEqual(r.repeats.map(m => [m.resultSeq, m.compactions, m.lastEndSeq, m.readAfterCompaction]), [
+    [first, 2, end, 2], [local, 0, null, undefined], [second, 2, end, 4],
+  ]);
+  assert.equal(Object.hasOwn(r.repeats[1], 'readAfterCompaction'), false);
+  assert.deepEqual(r.files, []);
 });

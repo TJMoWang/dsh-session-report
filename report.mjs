@@ -79,6 +79,8 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
         matches.push({
           id: file.id, range: current.range, previousResultSeq: prior.seq, resultSeq: seq,
           compactions: gap,
+          // All successful results in this segment count, including other files.
+          ...(gap ? { readAfterCompaction: segment.reads } : {}),
           firstEndSeq: gap ? segments[prior.epoch + 1].startSeq - 1 : null,
           lastEndSeq: gap ? segment.startSeq - 1 : null,
         });

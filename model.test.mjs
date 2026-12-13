@@ -64,6 +64,7 @@ test('long gaps cross every boundary but return once, local repeats stay in the 
   assert.deepEqual(report, before);
   assert.equal(files.get('F1').path, '/demo.txt');
   assert.deepEqual(seqs(pairs), [direct1, local, distant, direct2]);
+  assert.deepEqual(Array.from(pairs, p => p.readAfterCompaction), [1, undefined, 1, 2]);
   assert.deepEqual(Array.from(pairs, p => [p.from, p.to]), [[0, 1], [1, 1], [0, 2], [1, 2]]);
   assert.deepEqual(seqs(a.crossing), [direct1, distant]);
   assert.deepEqual(seqs(a.returning), [direct1]);
@@ -82,6 +83,33 @@ test('no compactions and a truncated file ranking preserve local pairs by ID', a
   assert.equal(view.boundaries.length, 0);
   assert.equal(view.pairs[0].id, 'F1');
   assert.equal(view.pairs[0].from, view.pairs[0].to);
+});
+
+test('older reports without read positions remain readable without inferring positions from repeat order', async () => {
+  const { rows, read, compact } = fixture();
+  read(1); compact(); read(2); read(1);
+  const report = await analyze(rows, { repeats: true });
+  delete report.repeats[0].readAfterCompaction;
+  const view = buildView(report);
+  assert.equal(view.boundaries[0].returning.length, 1);
+  assert.equal(view.pairs[0].readAfterCompaction, undefined);
+  assert.equal(Object.hasOwn(report.repeats[0], 'readAfterCompaction'), false);
+});
+
+test('reject impossible read positions, including duplicate or reversed positions in a segment', async () => {
+  const { rows, read, compact } = fixture();
+  read(1); read(2); compact(); read(1); read(2); read(2);
+  const report = await analyze(rows, { repeats: true });
+  for (const [i, value] of [[0, 0], [0, -1], [0, 1.5], [0, '1'], [0, null], [0, 4], [2, 3]]) {
+    const copy = structuredClone(report);
+    copy.repeats[i].readAfterCompaction = value;
+    assert.throws(() => buildView(copy), undefined, 'pair ' + i + ' with position ' + JSON.stringify(value));
+  }
+  for (const positions of [[1, 1], [2, 1]]) {
+    const copy = structuredClone(report);
+    positions.forEach((value, i) => { copy.repeats[i].readAfterCompaction = value; });
+    assert.throws(() => buildView(copy));
+  }
 });
 
 test('reject malformed JSON structures, leaked fields and inconsistent evidence without echoing inputs', async () => {

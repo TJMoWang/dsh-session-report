@@ -92,6 +92,12 @@
     <p id="rankNote" hidden></p>
     <div class="tools">
       <label class="find"><svg class="icon"><use href="#search"/></svg><input type="search" id="query" placeholder="搜索文件或行号" aria-label="搜索文件或行号" maxlength="130" autocomplete="off" spellcheck="false"></label>
+      <select id="readOrder" aria-label="最近一次压缩后的成功读取顺序" hidden>
+        <option value="0">读取顺序不限</option>
+        <option value="1">压缩后第 1 次</option>
+        <option value="3">压缩后前 3 次</option>
+        <option value="5">压缩后前 5 次</option>
+      </select>
       <span class="found" id="found" role="status"></span>
       <label class="toggle" id="switchwrap"><input type="checkbox" id="paths" role="switch"><i></i>显示路径</label>
     </div>
@@ -113,6 +119,7 @@
   <h3>三个范围</h3>
   <p><b>跨过本次</b>包含中间还经历过其他压缩的记录。<b>仅相邻两段</b>只保留中间恰好一次压缩的记录。<b>整份会话</b>还包含同段重读，每对只算一次。每次成功压缩开启下一段。</p>
   <p>文件排行按完整路径分开计数。点击文件可看整份会话里该文件的同文重读。</p>
+  <p>读取顺序从两次读取之间最后一次成功压缩结束算起。按结果返回顺序统计所有文件的成功读取，搜索、失败和未执行的请求不占位。筛选只影响明细，旧报告缺少顺序时可重开原日志。</p>
   </div>
   <h3>本次统计</h3><p id="more"></p>
   <h3>使用本地文件</h3>

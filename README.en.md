@@ -10,6 +10,8 @@ Preview 2 adds file rankings for DeepSeek Harness v4 and experimental activity r
 
 ## Try the viewer
 
+**Development build** — Rebuild the viewer from source to filter DSH rereads by their position after compaction. The Preview 2 download above predates this filter.
+
 Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and select **English**. Try it offline without an account or your own logs. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
 **One-minute challenge** — In the DSH v4 demo, open **File ranking** and search for `store.ts`. How often did the agent read each file? Which one returned identical text again? Select it and find the event numbers for one pair of reads.
@@ -21,6 +23,8 @@ Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and selec
 2. On the **Compaction timeline**, choose compaction 9. **Across this** shows 9 pairs. **Adjacent only** shows the 6 pairs separated by just this compaction. Expand `parser.ts` to see lines 73–91 returned at event `#229`, compaction ending at `#252`, and the same text returned at `#254`.
 3. **Full session** counts each pair once. A pair spanning three compactions appears in three timeline bars, so adding bar heights would overcount rereads.
 4. Switch **Demo** to **Codex** or **Claude Code** to explore activity. Both examples show two operations involving `parser.ts`. In the Claude Code example, one request later failed.
+
+In the development build, select `src/store.ts` and **First after compaction** to see `#136` and `#318`. Clear the filter and expand `#24` to see a third read after compaction. For `test/store.ts`, the same lines were read again with different text, so the identical reread count is zero.
 
 
 </details>
@@ -71,6 +75,8 @@ The small DSH fixture `example.jsonl` reads line 1, then line 2, then line 1 aga
 | `--repeats` | DSH only. List each pair's file ID, line range, result event numbers, number of compactions crossed, and first and last intervening compaction end events. |
 
 ## How DSH counts rereads
+
+The development build adds `readAfterCompaction` to pairs spanning a completed compaction. Count successful results across all files starting at 1 after the last successful compaction between the reads. Results without paths or line numbers count. Searches, failures and unknown outcomes do not. Filtering only changes the list, leaving exported reports intact. Same-segment pairs omit this field. The new viewer accepts older reports. Reopen the original log to recover missing positions. Use the new viewer for JSON with this field.
 
 - A DSH v4 log needs a `session` header and consecutive event numbers starting at 0. Truncated frames, corrupt JSON, and sequence gaps stop analysis without a partial report.
 - Native `read` results match by event sequence and call ID, nested results by subcall ID. Unconfirmed outcomes count as unknown. Searches with `grep` and `glob` count separately. Forks may include inherited history. Independent reads by scripts or plugins may go unrecorded.

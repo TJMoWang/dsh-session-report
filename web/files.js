@@ -62,6 +62,7 @@ function updateView() {
     ui('文件读取与重读','File reads and rereads');
   $('returnRank').hidden = !detail;
   $('sortWrap').hidden = !ranking || activity;
+  if (ranking) $('readOrder').hidden = true;
   $('rankHead').hidden = !ranking;
   $('rankNote').hidden = true;
   document.querySelector('.headings').hidden = ranking;
@@ -78,6 +79,7 @@ function switchView(next) {
   section = next;
   page = 0;
   focusedFile = null;
+  $('readOrder').value = '0';
   $('query').value = '';
   drawDetails();
   if (section === 'timeline') { revealSelected(); updateHints(); }
@@ -87,6 +89,7 @@ function drillInto(file) {
   savedRanking = {page, query:$('query').value};
   section = 'file';
   focusedFile = file;
+  $('readOrder').value = '0';
   page = 0;
   $('query').value = '';
   drawDetails();
