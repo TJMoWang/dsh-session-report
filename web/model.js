@@ -63,7 +63,7 @@ function buildView(report) {
   const validFileId = id => typeof id === 'string' && /^F[1-9]\d*$/.test(id)
     && Number(id.slice(1)) <= report.totals.files;
 
-  shape(report, ['events', 'seeded', 'requests', 'reads', 'compactions', 'totals', 'segments', 'files'], ['repeats']);
+  shape(report, ['events', 'seeded', 'requests', 'reads', 'compactions', 'totals', 'segments', 'files'], ['repeats', 'changes']);
   const { requests, reads, compactions, totals, files: listed, segments, repeats, events } = report;
   check(Array.isArray(repeats), '报告缺少重读明细，请用 --json --repeats 重新生成。');
   check(Array.isArray(listed) && Array.isArray(segments) && integer(events) && typeof report.seeded === 'boolean');
@@ -74,6 +74,8 @@ function buildView(report) {
   check(requests.read === reads.ok + reads.failed + reads.skipped + reads.unknown);
   check(compactions.started === compactions.completed + compactions.failed + compactions.unfinished);
   check(segments.length === compactions.completed + 1 && repeats.length === totals.same);
+  const hasChanges = own(report, 'changes');
+  if (hasChanges) check(Array.isArray(report.changes) && report.changes.length === totals.changed);
   check(requests.read + requests.grep + requests.glob + reads.ok + reads.failed + reads.skipped
     + compactions.started + compactions.completed + compactions.failed + compactions.summaries <= events);
   const knownReads = reads.ok - reads.noPath;
@@ -124,13 +126,13 @@ function buildView(report) {
     return left;
   }
 
-  const pairs = repeats.map(row => {
+  function parsePair(row) {
     counts(row, ['previousResultSeq', 'resultSeq', 'compactions'],
       ['id', 'range', 'firstEndSeq', 'lastEndSeq'], ['readAfterCompaction']);
     check(validFileId(row.id) && typeof row.range === 'string' && /^[1-9]\d*-[1-9]\d*$/.test(row.range));
     const [a, b] = row.range.split('-').map(Number);
     check(integer(a) && integer(b) && a <= b);
-    check(row.previousResultSeq < row.resultSeq && row.resultSeq < events);
+    check(row.previousResultSeq > 0 && row.previousResultSeq < row.resultSeq && row.resultSeq < events);
     const from = segmentOf(row.previousResultSeq), to = segmentOf(row.resultSeq);
     check(row.compactions === to - from);
     check(row.firstEndSeq === (from === to ? null : segments[from + 1].startSeq - 1));
@@ -140,26 +142,41 @@ function buildView(report) {
       check(from < to && integer(n) && n > 0 && n <= segments[to].reads);
     }
     return { ...row, from, to };
-  }).sort((a, b) => a.resultSeq - b.resultSeq);
+  }
 
-  const buckets = segments.map(() => ({ direct: [], returning: [], same: 0, delta: 0, evidence: 0 }));
+  // A result can end one comparison and start the next, even across the two lists.
+  // Older reports omit the changed pairs, so their chains may contain gaps.
+  const comparisons = repeats.map(row => ({ pair:parsePair(row), changed:false }));
+  if (hasChanges) for (const row of report.changes) comparisons.push({ pair:parsePair(row), changed:true });
+  comparisons.sort((a,b) => a.pair.resultSeq - b.pair.resultSeq);
+  const pairs = [], changes = hasChanges ? [] : undefined;
+  const buckets = segments.map(() => ({ direct: [], returning: [], same: 0, changed: 0, delta: 0, evidence: 0 }));
   const byFile = new Map(), seen = new Map(), latest = new Map();
-  for (const pair of pairs) {
+  for (const { pair, changed } of comparisons) {
     const { id, from, to, previousResultSeq, resultSeq } = pair;
     const key = id + ':' + pair.range;
     const last = latest.get(key);
-    check(!seen.has(resultSeq) && (last === undefined || last <= previousResultSeq));
+    check(!seen.has(resultSeq));
+    if (last !== undefined) check(hasChanges ? last === previousResultSeq : last <= previousResultSeq);
     check(!seen.has(previousResultSeq) || last === previousResultSeq);
-    const stats = byFile.get(id) || { same: 0, crossing: 0, evidence: 0 };
+    const stats = byFile.get(id) || { same: 0, crossing: 0, changed: 0, evidence: 0 };
     if (!seen.has(previousResultSeq)) {
       buckets[from].evidence++;
       stats.evidence++;
+      seen.set(previousResultSeq, { segment:from });
     }
-    if (!seen.has(previousResultSeq)) seen.set(previousResultSeq, { segment:from });
     seen.set(resultSeq, { segment:to, order:pair.readAfterCompaction });
     latest.set(key, resultSeq);
     buckets[to].evidence++;
     stats.evidence++;
+    byFile.set(id, stats);
+    if (changed) {
+      changes.push(pair);
+      buckets[to].changed++;
+      stats.changed++;
+      continue;
+    }
+    pairs.push(pair);
     buckets[to].same++;
     stats.same++;
     if (from !== to) {
@@ -169,15 +186,15 @@ function buildView(report) {
       buckets[from + 1].delta++;
       if (buckets[to + 1]) buckets[to + 1].delta--;
     }
-    byFile.set(id, stats);
   }
   // A position must leave room for every known read before and after it.
   // Reports from older viewers have no positions. Never infer one from a row index.
-  let activeSegment = -1, minimum = 0, remainingEvidence = 0;
+  let activeSegment = -1, minimum = 0, remainingEvidence = 0, lastPosition;
   for (const [seq, {segment, order}] of [...seen].sort((a,b) => a[0]-b[0])) {
     if (segment !== activeSegment) {
       activeSegment = segment;
       minimum = 0;
+      lastPosition = undefined;
       remainingEvidence = buckets[segment].evidence;
     }
     minimum++;
@@ -187,20 +204,34 @@ function buildView(report) {
     const end = segment + 1 < segments.length ? segments[segment+1].startSeq - 1 : events;
     check(order >= minimum && order + remainingEvidence <= section.reads);
     check(order <= seq - section.startSeq + 1 && section.reads - order <= end - seq - 1);
+    if (lastPosition) check(order - lastPosition.order <= seq - lastPosition.seq);
+    lastPosition = { seq, order };
     minimum = order;
   }
   check(byFile.size <= totals.multipleReads);
   for (const f of listed) {
     const stats = byFile.get(f.id);
     check(f.same === (stats?.same ?? 0) && f.afterCompaction === (stats?.crossing ?? 0));
+    if (hasChanges) check(f.changed === (stats?.changed ?? 0));
     check((stats?.evidence ?? 0) + f.noWindow <= f.reads);
   }
+  // Omitted files still need room for the reads visible in the two lists.
+  let unlistedFiles = 0, unlistedReads = 0;
+  for (const [id, stats] of byFile) {
+    if (files.has(id)) continue;
+    unlistedFiles++;
+    unlistedReads += stats.evidence;
+  }
+  const otherMinimum = (missing - unlistedFiles) + (extraMultiple - unlistedFiles);
+  check(unlistedFiles <= extraMultiple && unlistedReads + otherMinimum <= extraReads);
+  check(unlistedReads + reads.noWindow - sum(listed, 'noWindow') <= extraReads);
 
   let crossingCount = 0;
   const boundaries = [];
   for (const [index, after] of segments.entries()) {
-    const { direct, returning, same, delta, evidence } = buckets[index];
+    const { direct, returning, same, changed, delta, evidence } = buckets[index];
     check(evidence <= after.reads && same === after.same);
+    if (hasChanges) check(changed === after.changed);
     check(direct.length === after.fromPrevious && returning.length === after.afterCompaction);
     if (!index) continue;
     crossingCount += delta;
@@ -211,5 +242,5 @@ function buildView(report) {
       get crossing() { return pairs.filter(pair => pair.from < index && index <= pair.to); },
     });
   }
-  return { boundaries, files, pairs };
+  return { boundaries, files, pairs, changes };
 }

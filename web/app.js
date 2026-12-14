@@ -10,7 +10,7 @@ const sourceLabels = { sample:'示例会话', log:'本机日志', report:'本机
 const englishSources = { sample:'Demo session', log:'Local log', report:'Local report', snapshot:'Snapshot' };
 const pairCount = n => ui(fmt(n) + ' 对重读', fmt(n) + (n === 1 ? ' pair' : ' pairs'));
 let lastError = '';
-let report, view, selected = 0, mode, page, source, active = null, toastTimer;
+let report, view, selected = 0, mode, page, source, showChanges, active = null, toastTimer;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -54,6 +54,7 @@ function display(data, kind) {
   section = view.activity ? 'ranking' : 'timeline';
   rankOrder = view.activity ? 'count' : 'reads';
   savedRanking = focusedFile = null;
+  showChanges = !view.activity && !report.totals.same && !!report.totals.changed;
   const sample = source === 'sample';
   $('notice').hidden = true;
   $('reset').hidden = sample;
@@ -85,7 +86,7 @@ function drawSummary() {
   $('stats').replaceChildren();
   for (const [label,n] of [[ui('成功读取','Reads'),reads.ok], [ui('文件','Files'),totals.files],
     [ui('成功压缩','Compactions'),compactions.completed], [ui('同文重读','Identical rereads'),totals.same],
-    [ui('跨压缩重读','Across compactions'),totals.afterCompaction]]) {
+    [ui('同文跨压缩','Identical across compactions'),totals.afterCompaction]]) {
     const item = el('span','metric',label + ' ');
     item.append(el('b','',fmt(n)));
     $('stats').append(item);
@@ -114,8 +115,8 @@ function updateHints() {
   const rail = $('scrollplot');
   const scroll = rail.scrollWidth > rail.clientWidth + 1;
   $('chartHelp').textContent = ui((scroll ? '左右滚动或用方向键切换。' : '选择柱子查看明细。') +
-    '柱高表示跨过该次压缩的重读对数。', (scroll ? 'Scroll or use arrow keys. ' : 'Select a bar. ') +
-    'Height shows the pairs crossing each compaction. ');
+    '柱高表示跨过该次压缩的同文重读对数。', (scroll ? 'Scroll or use arrow keys. ' : 'Select a bar. ') +
+    'Height shows identical rereads crossing each compaction.');
 }
 function showTip(button,b) {
   const box = button.getBoundingClientRect();
@@ -195,7 +196,7 @@ function select(index, fromChart, keepPage = false) {
   if (!keepPage) page = 0;
   drawDetails();
 }
-function row(m) {
+function row(m, changed) {
   const item = el('div','item');
   const toggle = el('button','grid result');
   const file = view.files.get(m.id);
@@ -218,7 +219,9 @@ function row(m) {
     filename.classList.add('withpath');
     filename.append(el('small','shortpath',path));
   }
-  const range = el('code','range','L' + m.range.replace('-', '–'));
+  const [first, last] = m.range.split('-');
+  const lines = first === last ? first : first + '–' + last;
+  const range = el('code','range','L' + lines);
   const pair = el('span','pair');
   const line = el('span','connection');
   line.append(el('i','point'));
@@ -240,12 +243,14 @@ function row(m) {
   const interval = !m.compactions ? '同一段内再次读取' : m.compactions === 1 ?
     '第 ' + (m.from + 1) + ' 次压缩结束于 #' + m.firstEndSeq :
     '中间完成 ' + m.compactions + ' 次压缩（首次结束 #' + m.firstEndSeq + '，末次结束 #' + m.lastEndSeq + '）';
-  const sentence = '文件 ' + m.id + ' 的第 ' + m.range.replace('-', '–') +
-    ' 行，两次返回文字相同。上次结果 #' + m.previousResultSeq + '，' + interval + '，本次结果 #' + m.resultSeq + '。';
+  const sentence = '文件 ' + m.id + ' 的第 ' + lines +
+    (changed ? ' 行，两次返回文字不同。' : ' 行，两次返回文字相同。') +
+    '上次结果 #' + m.previousResultSeq + '，' + interval + '，本次结果 #' + m.resultSeq + '。';
   const between = !m.compactions ? 'Both reads were in the same segment.' : m.compactions === 1 ?
     'Compaction ' + (m.from + 1) + ' ended at #' + m.firstEndSeq + '.' :
     m.compactions + ' compactions ended in between (first #' + m.firstEndSeq + ', last #' + m.lastEndSeq + ').';
-  more.append(el('p','',ui(sentence, m.id + ' returned identical text for lines ' + m.range.replace('-', '–') +
+  more.append(el('p','',ui(sentence, m.id + (changed ? ' returned different text' : ' returned identical text') +
+    (first === last ? ' for line ' : ' for lines ') + lines +
     '. Previous result #' + m.previousResultSeq + '. ' + between + ' Next result #' + m.resultSeq + '.')));
   if (m.compactions) {
     const n = m.readAfterCompaction;
@@ -268,46 +273,71 @@ function drawDetails() {
   if (isRanking()) return drawRanking();
   const b = view.boundaries[selected-1];
   const whole = mode === 'session' || !!focusedFile;
-  $('compareTitle').textContent = whole ? ui('全部同文重读','All identical rereads') :
+  const counts = focusedFile || report.totals;
+  const changed = whole && showChanges;
+  const changes = focusedFile ? view.changes?.filter(m => m.id === focusedFile.id) : view.changes;
+  $('comparison').hidden = !whole || !counts.changed;
+  $('sameKind').textContent = ui('同文重读 ','Identical ') + fmt(counts.same);
+  $('changedKind').textContent = ui('同行已变 ','Changed ') + fmt(counts.changed);
+  $('sameKind').setAttribute('aria-pressed',String(!changed));
+  $('changedKind').setAttribute('aria-pressed',String(changed));
+  $('compareTitle').textContent = changed ? ui('相同行段，文字已变','Changed text for the same lines') :
+    whole ? ui('全部同文重读','All identical rereads') :
     ui('第 ' + pad(selected) + ' 次压缩','Compaction ' + pad(selected));
   $('seq').textContent = whole ? '' : 'SEQ ' + b.seq;
   $('seq').hidden = whole;
   if (focusedFile) {
     const path = ($('paths').checked || source === 'sample') && focusedFile.path;
-    $('compareTitle').textContent = focusedFile.id + (path ? ' · ' + path : '') + ui(' · 同文重读',' · Identical rereads');
+    $('compareTitle').textContent = focusedFile.id + (path ? ' · ' + path : '') +
+      (changed ? ui(' · 同行已变',' · Changed text') : ui(' · 同文重读',' · Identical rereads'));
     $('rankNote').hidden = false;
     $('rankNote').classList.remove('partial');
-    $('rankNote').textContent = dshColumns().map(([key,label]) => label+' '+fmt(focusedFile[key])).join('  ·  ') +
-      (focusedFile.noWindow ? ui('  ·  缺可比行段 ','  ·  No comparable range ') + fmt(focusedFile.noWindow) : '');
+    $('rankNote').textContent = fileSummary(focusedFile,changes);
   }
   document.querySelector('.change').hidden = whole;
-  $('boundaryLabel').textContent = whole ? ui('重读','Reread') : ui('压缩 ','Compaction ') + pad(selected);
+  $('boundaryLabel').textContent = changed ? ui('文字不同','Changed') :
+    whole ? ui('重读','Reread') : ui('压缩 ','Compaction ') + pad(selected);
   for (const t of tabs) {
     t.hidden = !b;
     t.setAttribute('aria-pressed', String(t.dataset.mode === mode));
   }
-  const subset = focusedFile ? view.pairs.filter(m => m.id === focusedFile.id) :
-    whole ? view.pairs : mode === 'all' ? b.crossing : b.direct;
   const order = $('readOrder');
-  const eligible = focusedFile ? subset : view.pairs;
+  const list = $('rows');
+  if (changed && !changes) {
+    // Older reports counted changes without storing the corresponding events.
+    order.hidden = document.querySelector('.find').hidden = true;
+    order.value = '0';
+    $('found').textContent = ui('明细未知','Details unavailable');
+    const empty = el('div','empty');
+    empty.append(el('strong','',ui('旧报告只记录了变化次数','This older report only counts changes')),
+      el('span','',ui('重新打开原日志，可查看这 ' + fmt(counts.changed) + ' 次变化的行号和事件序号。',
+        'Open the original log for line ranges and event numbers.')));
+    list.replaceChildren(empty);
+    pagination(0);
+    return;
+  }
+  const eligible = changed ? changes : focusedFile ? view.pairs.filter(m => m.id === focusedFile.id) : view.pairs;
+  const subset = whole ? eligible : mode === 'all' ? b.crossing : b.direct;
   order.hidden = !eligible.some(m => m.compactions) || eligible.some(m => m.compactions && !m.readAfterCompaction);
-  const limit = order.hidden ? 0 : Number(order.value);
+  if (order.hidden) order.value = '0';
+  const limit = Number(order.value);
   const ordered = limit ? subset.filter(m => m.readAfterCompaction && m.readAfterCompaction <= limit) : subset;
   const search = $('query').value.trim().toLowerCase().replace(/^l(?=\d)/,'').replaceAll('–','-');
+  const exactId = /^f[1-9]\d*$/.test(search);
   const filtered = search ? ordered.filter(m => {
+    if (exactId) return m.id.toLowerCase() === search;
     const path = view.files.get(m.id)?.path;
     const visible = $('paths').checked || source === 'sample' ? path : '';
     return [m.id,m.range,visible ?? '','#'+m.previousResultSeq,'#'+m.resultSeq]
       .some(x=>x.toLowerCase().includes(search));
   }) : ordered;
   const n = filtered.length;
-  $('found').textContent = pairCount(n);
-  const list = $('rows');
-  list.replaceChildren(...filtered.slice(page*perPage,(page+1)*perPage).map(row));
+  $('found').textContent = changed ? ui(fmt(n) + ' 次变化',fmt(n) + (n === 1 ? ' change' : ' changes')) : pairCount(n);
+  list.replaceChildren(...filtered.slice(page*perPage,(page+1)*perPage).map(m => row(m,changed)));
   if (!n) {
     const empty = el('div','empty');
-    empty.append(el('strong','',limit && !ordered.length ? ui('这个范围没有符合读取顺序的重读','No rereads match this position in this view') :
-      search ? ui('没有匹配的文件或行号','No matching files or lines') :
+    empty.append(el('strong','',limit && !ordered.length ? ui('这个范围没有符合读取顺序的记录','No results match this position in this view') :
+      search ? ui('没有匹配的文件、行号或事件','No matching files, lines or events') :
       whole ? ui('未发现同文重读','No identical rereads found') : ui('这个范围内没有同文重读','No identical rereads in this view')));
     const other = !whole && mode === 'adjacent' && b.crossingCount;
     if (limit && !ordered.length) {
@@ -324,11 +354,10 @@ function drawDetails() {
         drawDetails();
       };
       empty.append(act);
-    } else if (focusedFile?.changed) {
-      const changes = focusedFile.changed;
-      empty.append(el('span','',ui('有 ' + fmt(changes) + ' 次重读时，行号相同，返回的文字变了。',
-        changes === 1 ? 'The same lines were read again once, but the text changed.' :
-          'The same lines returned different text ' + fmt(changes) + ' times.')));
+    } else if (counts.changed) {
+      const inspect = el('button','link',ui('查看同行已变 · ','View changed results · ') + fmt(counts.changed));
+      inspect.onclick = () => $('changedKind').click();
+      empty.append(inspect);
     } else empty.append(el('span','',ui('已核对可比较的读取结果。分段读取和内容变化均不计入。',
       'Checked comparable results. Different line ranges and changed text are excluded.')));
     list.append(empty);
@@ -413,6 +442,12 @@ $('fileTab').onclick = () => focusedFile ? backToRanking() : switchView('ranking
 $('returnRank').onclick = backToRanking;
 $('order').onchange = e => { rankOrder = e.target.value; page=0; drawDetails(); };
 $('readOrder').onchange = () => { page=0; drawDetails(); };
+for (const button of [$('sameKind'),$('changedKind')]) button.onclick = () => {
+  if (button.getAttribute('aria-pressed') === 'true') return;
+  showChanges = button === $('changedKind');
+  page = 0;
+  drawDetails();
+};
 $('back').onclick = () => select(selected-1,true);
 $('forward').onclick = () => select(selected+1,true);
 $('guide').onclick = () => $('manual').showModal();

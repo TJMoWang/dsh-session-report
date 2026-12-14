@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mkdtemp, writeFile, unlink, rmdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { demoEvents } from './web/demo.mjs';
 
 const run = (...args) => spawnSync(process.execPath, ['session-report.mjs', ...args], {
   cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8',
@@ -42,6 +46,23 @@ test('English translates summaries, headings and path warning while preserving a
   assert.match(paths, /keep private/);
   assert.match(paths, /demo\.txt/);
   assert.doesNotMatch(paths, /SYNTHETIC|\p{Script=Han}/u);
+});
+
+test('DSH lists changed results separately from identical rereads even with no ranking', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-changes-'));
+  const file = join(dir, 'demo.jsonl');
+  t.after(async () => { await unlink(file); await rmdir(dir); });
+  await writeFile(file, demoEvents().map(row => JSON.stringify(row)).join('\n'));
+  const args = [file, '--top', '0'];
+  assert.doesNotMatch(output(...args), /重读明细|已变明细/);
+  for (const [lang, heading] of [['zh', '同行已变明细'], ['en', 'Changed text for the same lines']]) {
+    const text = output(...args, '--repeats', '--lang', lang);
+    const [before, after] = text.split(heading);
+    assert.doesNotMatch(text, /store\.ts|SYNTHETIC/);
+    assert.equal(before.match(/^F\d+\t/gm).length, 93);
+    assert.equal(after.match(/^F\d+\t/gm).length, 6);
+    assert.match(after, /^F30\t22-46\t367\t369\t0\t-\t-\t-$/m);
+  }
 });
 
 test('language never changes JSON or its redaction', () => {

@@ -3,8 +3,18 @@ let section = 'timeline', rankOrder = 'reads', focusedFile = null, savedRanking;
 const isRanking = () => section === 'ranking';
 const dshColumns = () => [
   ['reads',ui('成功读取','Reads')], ['same',ui('同文重读','Identical')],
-  ['afterCompaction',ui('其中跨压缩','Across compactions')], ['changed',ui('同行已变','Changed')],
+  ['afterCompaction',ui('同文跨压缩','Identical across compactions')], ['changed',ui('同行已变','Changed')],
 ];
+
+function fileSummary(file, changes) {
+  const across = n => ui('（跨压缩 ' + fmt(n) + '）', ' (' + fmt(n) + ' across compactions)');
+  const parts = [ui('成功读取 ','Reads ') + fmt(file.reads),
+    ui('同文重读 ','Identical ') + fmt(file.same) + (file.same ? across(file.afterCompaction) : ''),
+    ui('同行已变 ','Changed ') + fmt(file.changed) +
+      (file.changed && changes ? across(changes.filter(m => m.compactions).length) : '')];
+  if (file.noWindow) parts.push(ui('缺可比行段 ','No comparable range ') + fmt(file.noWindow));
+  return parts.join('  ·  ');
+}
 
 function drawActivity() {
   const isCodex = report.format === 'codex';
@@ -62,6 +72,8 @@ function updateView() {
     ui('文件读取与重读','File reads and rereads');
   $('returnRank').hidden = !detail;
   $('sortWrap').hidden = !ranking || activity;
+  if (ranking) $('comparison').hidden = true;
+  document.querySelector('.find').hidden = false;
   if (ranking) $('readOrder').hidden = true;
   $('rankHead').hidden = !ranking;
   $('rankNote').hidden = true;
@@ -79,6 +91,7 @@ function switchView(next) {
   section = next;
   page = 0;
   focusedFile = null;
+  showChanges = !view.activity && !report.totals.same && !!report.totals.changed;
   $('readOrder').value = '0';
   $('query').value = '';
   drawDetails();
@@ -89,6 +102,7 @@ function drillInto(file) {
   savedRanking = {page, query:$('query').value};
   section = 'file';
   focusedFile = file;
+  showChanges = !!file.changed && (!file.same || rankOrder === 'changed');
   $('readOrder').value = '0';
   page = 0;
   $('query').value = '';

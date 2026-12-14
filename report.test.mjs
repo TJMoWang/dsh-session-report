@@ -18,14 +18,14 @@ function session() {
     return { seq, callId };
   }
   function finish(call, meta, isError = false, code, op = 'append') {
-    emit('tool/result', { ...step, message: { isError, toolCallId: call.callId }, meta,
+    return emit('tool/result', { ...step, message: { isError, toolCallId: call.callId }, meta,
       error: code ? { code } : undefined }, { sourceEventSeqs: [call.seq], surfaceOp: op });
   }
-  function read(meta) { finish(start(), meta); }
+  function read(meta) { return finish(start(), meta); }
   function compact(compactionId, error) {
     emit('compaction/start', { compactionId });
     if (!error) emit('compaction/summary', { compactionId, summary: [{ text: 'PRIVATE' }] });
-    emit('compaction/end', { compactionId, error });
+    return emit('compaction/end', { compactionId, error });
   }
   return { rows, emit, start, finish, read, compact };
 }
@@ -65,8 +65,36 @@ test('same file, distinct ranges, overlapping windows, changed text and matching
   const r = await analyze(s.rows);
   assert.deepEqual(r.compactions, { started: 3, completed: 1, failed: 1, unfinished: 1, summaries: 1 });
   assert.deepEqual(r.totals, { files: 1, multipleReads: 1, same: 3, afterCompaction: 1, changed: 1 });
+  assert.ok(!Object.hasOwn(r, 'changes') && !Object.hasOwn(r, 'repeats'));
   assert.equal(r.files[0].reads, 7);
   assert.doesNotMatch(JSON.stringify(r), /PRIVATE/);
+});
+
+test('changes and identical rereads follow the last successful result for the same path and range', async () => {
+  const s = session();
+  const a = s.read(window());
+  const b = s.read(window());
+  const c = s.read(window(1, 'PRIVATE_NEW'));
+  const d = s.read(window(1, 'PRIVATE_NEW'));
+  const first = s.compact('first');
+  s.compact('failed', 'error');
+  const last = s.compact('last');
+  s.finish(s.start(), window(), true);
+  s.start(); // No result.
+  s.read(window(1, 'PRIVATE', '/other'));
+  s.read({ path: '/PRIVATE/file', lines: window().lines.slice(0, 1) });
+  const e = s.read(window()); // Returning to the original text is another change.
+  const r = await analyze(s.rows, { top: 0, repeats: true });
+  assert.deepEqual(r.repeats.map(m => [m.previousResultSeq, m.resultSeq]), [[a, b], [c, d]]);
+  assert.deepEqual(r.changes, [
+    { id: 'F1', range: '1-2', previousResultSeq: b, resultSeq: c,
+      compactions: 0, firstEndSeq: null, lastEndSeq: null },
+    { id: 'F1', range: '1-2', previousResultSeq: d, resultSeq: e,
+      compactions: 2, firstEndSeq: first, lastEndSeq: last, readAfterCompaction: 3 },
+  ]);
+  assert.equal(r.totals.changed, 2);
+  assert.equal(r.totals.afterCompaction, 0);
+  assert.doesNotMatch(JSON.stringify(r), /PRIVATE|\/other|[a-f0-9]{64}/);
 });
 
 test('PTC reads use their own subcall IDs and can match native results', async () => {
@@ -100,6 +128,7 @@ test('read order counts all successful files and nested results, excluding skipp
   const r = await analyze(s.rows, { repeats: true });
   assert.equal(r.segments[1].reads, 3);
   assert.equal(r.repeats.length, 1);
+  assert.deepEqual(r.changes, []);
   assert.equal(r.repeats[0].readAfterCompaction, 3);
 });
 

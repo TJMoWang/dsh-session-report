@@ -45,6 +45,12 @@ test('the walkthrough uses measured data from the bundled synthetic session', as
   assert.equal(store.find(m => m.resultSeq === 24).readAfterCompaction,3);
   assert.deepEqual(Array.from(store.filter(m => m.readAfterCompaction === 1),m => m.resultSeq),[136,318]);
   assert.equal(model.files.get('F30').changed,1);
+  assert.equal(model.pairs.length,93);
+  assert.equal(model.changes.length,6);
+  assert.deepEqual(Array.from(model.changes.filter(m => ['F3','F30'].includes(m.id)),
+    m => [m.id,m.range,m.previousResultSeq,m.resultSeq,m.compactions]), [
+    ['F3','219-227',13,15,0], ['F30','22-46',367,369,0],
+  ]);
 });
 
 test('a self-contained snapshot is anonymous, valid and never overwrites an existing file', async t => {

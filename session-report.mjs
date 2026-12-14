@@ -14,7 +14,7 @@ const help = (en ? [
   '--lang en selects English. The default is Chinese (--lang zh).',
   '--paths adds local file paths alongside anonymous IDs. Keep this output private.',
   '--top N limits the file table. Use 0 to hide it. --segments compares segments between compactions.',
-  '--repeats lists repeated line ranges and the event numbers of both reads and intervening compactions.',
+  '--repeats lists identical and changed results separately, with lines and event numbers for reads and compactions.',
   '--json exports activity reports directly. DSH reports include segments and need --repeats for the viewer.',
 ] : [
   '洄读 · 会话体检 · 开发版',
@@ -24,7 +24,7 @@ const help = (en ? [
   '--lang en 切换英文，默认中文（--lang zh）。',
   '默认用编号代替路径，--paths 显示原始路径，仅供本机查看。',
   '--top N 控制榜单行数，0 隐藏榜单。--json 导出活动报告。DSH 报告含分段数据，导入页面时还需 --repeats。',
-  '--repeats 展开每次同文重读的行号、两次结果和中间成功压缩的事件序号。',
+  '--repeats 分列同文重读和同行已变的行号、两次结果和中间成功压缩的事件序号。',
 ]).join('\n');
 
 // Translate only known diagnostics. Never echo untrusted filenames or log excerpts.
@@ -55,7 +55,7 @@ function parseArgs(args) {
   return options;
 }
 
-function render({ events, seeded, requests: q, reads: r, compactions: c, totals: t, files, segments, repeats }, showSegments) {
+function render({ events, seeded, requests: q, reads: r, compactions: c, totals: t, files, segments, repeats, changes }, showSegments) {
   const previous = segments.reduce((sum, s) => sum + s.fromPrevious, 0);
   const lines = en ? [
     'DSH Session Report  ·  ' + events + ' events' + (seeded ? ' (includes inherited history)' : ''),
@@ -89,8 +89,8 @@ function render({ events, seeded, requests: q, reads: r, compactions: c, totals:
     : '成功读取中，缺路径 ' + r.noPath +
     ' 次，路径已知但缺可比行段 ' + r.noWindow + ' 次。这些读取仅参与可核实的统计。');
   if (files.length) {
-    const header = en ? 'ID\tReads\tIdentical\tAcross compactions\tChanged\tNo range'
-      : '编号\t成功\t同文重读\t其中跨压缩\t同段已变\t缺行段';
+    const header = en ? 'ID\tReads\tIdentical\tIdentical across compactions\tChanged\tNo range'
+      : '编号\t成功\t同文重读\t同文跨压缩\t同行已变\t缺行段';
     const pathLabel = en ? '\tLocal path (keep private)' : '\t本机路径（请勿转发）';
     lines.push('', header + (files[0].path ? pathLabel : ''));
     for (const f of files) {
@@ -109,11 +109,15 @@ function render({ events, seeded, requests: q, reads: r, compactions: c, totals:
         s.afterCompaction - s.fromPrevious, s.changed].join('\t'));
     }
   }
-  if (repeats?.length) {
-    lines.push('', en ? 'Identical rereads (event numbers match seq in the log)' : '同文重读明细（序号对应日志中的 seq）',
+  for (const [pairs, title] of [
+    [repeats, en ? 'Identical rereads' : '同文重读明细'],
+    [changes, en ? 'Changed text for the same lines' : '同行已变明细'],
+  ]) {
+    if (!pairs?.length) continue;
+    lines.push('', title + (en ? ' (event numbers match seq in the log)' : '（序号对应日志中的 seq）'),
       en ? 'ID\tLines\tPrior result\tNew result\tCompactions\tFirst end\tLast end\tSuccessful read # after last compaction'
         : '编号\t行号\t上次结果\t本次结果\t跨压缩次数\t首次压缩结束\t末次压缩结束\t末次压缩后第几次成功读取');
-    for (const m of repeats) {
+    for (const m of pairs) {
       lines.push([m.id, m.range, m.previousResultSeq, m.resultSeq, m.compactions,
         m.firstEndSeq ?? '-', m.lastEndSeq ?? '-', m.readAfterCompaction ?? '-'].join('\t'));
     }

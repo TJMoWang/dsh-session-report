@@ -10,7 +10,7 @@ Preview 2 adds file rankings for DeepSeek Harness v4 and experimental activity r
 
 ## Try the viewer
 
-**Development build** — Rebuild the viewer from source to filter DSH rereads by their position after compaction. The Preview 2 download above predates this filter.
+**Development build** — Rebuild the viewer from this source to filter DSH rereads by their position after compaction and inspect pairs with changed text. The Preview 2 download above predates both features.
 
 Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and select **English**. Try it offline without an account or your own logs. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
@@ -24,7 +24,9 @@ Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and selec
 3. **Full session** counts each pair once. A pair spanning three compactions appears in three timeline bars, so adding bar heights would overcount rereads.
 4. Switch **Demo** to **Codex** or **Claude Code** to explore activity. Both examples show two operations involving `parser.ts`. In the Claude Code example, one request later failed.
 
-In the development build, select `src/store.ts` and **First after compaction** to see `#136` and `#318`. Clear the filter and expand `#24` to see a third read after compaction. For `test/store.ts`, the same lines were read again with different text, so the identical reread count is zero.
+In the development build, select `src/store.ts` and **First after compaction** to see `#136` and `#318`. Clear the filter and expand `#24` to see a third read after compaction. Select **Changed** to find lines 219–227 at `#13` and `#15`.
+
+Open `test/store.ts` to see events `#367` and `#369` for lines 22–46. The text changed, so the identical reread count stays at zero. Choose **Full session** on the **Compaction timeline** to switch between 93 identical pairs and 6 changed results across all files. The bars count only identical pairs.
 
 
 </details>
@@ -72,11 +74,13 @@ The small DSH fixture `example.jsonl` reads line 1, then line 2, then line 1 aga
 | `--paths` | Include actual paths in text or JSON output. Keep this output private. |
 | `--json` | Print structured data. For viewer import, use `--json` for Codex or Claude Code and `--json --repeats` for DSH. |
 | `--segments` | DSH only. Show counts by segment. DSH JSON always includes segments. |
-| `--repeats` | DSH only. List each pair's file ID, line range, result event numbers, number of compactions crossed, and first and last intervening compaction end events. |
+| `--repeats` | DSH only. List identical and changed results separately with file IDs, line ranges, result event numbers, compaction counts and first and last intervening compaction end events. |
 
 ## How DSH counts rereads
 
-The development build adds `readAfterCompaction` to pairs spanning a completed compaction. Count successful results across all files starting at 1 after the last successful compaction between the reads. Results without paths or line numbers count. Searches, failures and unknown outcomes do not. Filtering only changes the list, leaving exported reports intact. Same-segment pairs omit this field. The new viewer accepts older reports. Reopen the original log to recover missing positions. Use the new viewer for JSON with this field.
+In the development build, `--json --repeats` lists identical results in `repeats` and changed results in `changes`. Both lists omit text and digests. A change indicates a difference between results. It cannot identify who edited the file or when. Older reports retain their counts. Reopen the original log to recover missing event numbers or read positions. Use the new viewer for JSON with these fields.
+
+In both lists, pairs spanning a completed compaction include `readAfterCompaction`. Count successful results across all files starting at 1 after the last successful compaction between the reads. Results without paths or line numbers count. Searches, failures and unknown outcomes do not. Filtering only changes the list, leaving exported reports intact. Same-segment pairs omit this field.
 
 - A DSH v4 log needs a `session` header and consecutive event numbers starting at 0. Truncated frames, corrupt JSON, and sequence gaps stop analysis without a partial report.
 - Native `read` results match by event sequence and call ID, nested results by subcall ID. Unconfirmed outcomes count as unknown. Searches with `grep` and `glob` count separately. Forks may include inherited history. Independent reads by scripts or plugins may go unrecorded.

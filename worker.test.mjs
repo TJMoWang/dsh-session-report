@@ -56,6 +56,16 @@ test('Text and plain file both match Node without WebAssembly', async () => {
   assert.match((await fromFile(zip(sample))).error, /WebAssembly/);
 });
 
+test('Worker separates changed lines from identical rereads without exposing either text', async () => {
+  const rows = sample.trim().split('\n').map(JSON.parse);
+  rows.at(-1).data.meta.lines[0].text = 'SECRET';
+  const { report } = await startWorker().fromFile(zip(rows.map(row => JSON.stringify(row)).join('\n')));
+  assert.deepEqual(report.repeats, []);
+  assert.deepEqual(report.changes, [{ id: 'F1', range: '1-1', previousResultSeq: 1, resultSeq: 8,
+    compactions: 1, firstEndSeq: 6, lastEndSeq: 6, readAfterCompaction: 1 }]);
+  assert.doesNotMatch(JSON.stringify(report), /合成数据|SECRET/);
+});
+
 test('Many Zstd frames can split JSON records and UTF-8 code points', async () => {
   const { fromFile } = startWorker();
   const bytes = Buffer.from(sample.trim());

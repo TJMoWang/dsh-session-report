@@ -33,7 +33,7 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
   const compacting = new Set();
   const files = new Map();
   const segments = [newSegment(0, 0)];
-  const matches = [];
+  const matches = [], changes = [];
   let seeded, count = 0;
 
   function start(key, data) {
@@ -71,12 +71,14 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
     const current = windowKey(data.meta);
     if (!current) { file.noWindow++; reads.noWindow++; return; }
     const prior = file.last.get(current.range);
-    if (prior?.digest === current.digest) {
-      file.same++;
-      segment.same++;
+    if (prior) {
+      const same = prior.digest === current.digest;
+      const kind = same ? 'same' : 'changed';
+      file[kind]++;
+      segment[kind]++;
       if (repeats) {
         const gap = segment.index - prior.epoch;
-        matches.push({
+        (same ? matches : changes).push({
           id: file.id, range: current.range, previousResultSeq: prior.seq, resultSeq: seq,
           compactions: gap,
           // All successful results in this segment count, including other files.
@@ -85,14 +87,11 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
           lastEndSeq: gap ? segment.startSeq - 1 : null,
         });
       }
-      if (prior.epoch < segment.index) {
+      if (same && prior.epoch < segment.index) {
         file.afterCompaction++;
         segment.afterCompaction++;
         if (prior.epoch === segment.index - 1) segment.fromPrevious++;
       }
-    } else if (prior) {
-      file.changed++;
-      segment.changed++;
     }
     file.last.set(current.range, { digest: current.digest, epoch: segment.index, seq });
   }
@@ -153,5 +152,5 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
     same: sum('same'), afterCompaction: sum('afterCompaction'), changed: sum('changed') };
   list.sort((a, b) => b.reads - a.reads || b.same - a.same);
   return { events: count, seeded, requests, reads, compactions, totals, segments,
-    files: list.slice(0, top), ...(repeats ? { repeats: matches } : {}) };
+    files: list.slice(0, top), ...(repeats ? { repeats: matches, changes } : {}) };
 }
