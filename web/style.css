@@ -243,6 +243,13 @@ button.rankRow:hover{background:#f8f9ff}
 .rankValue.chosen:before{content:"";position:absolute;inset:0;background:linear-gradient(to right,#e5e0ff var(--share),#f5f4fc var(--share));border-radius:6px;z-index:-1}
 .chosen{color:#4a37c3}
 .activityPanel{padding:22px 25px}
+#callSummary{margin-top:14px;font-size:13px;color:var(--dim)}
+#included,#excluded{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 18px}
+#included{background:#f5f4ff;color:#483b9d;border-radius:9px;padding:10px 14px}
+#included b{font-size:18px;color:var(--violet);margin-left:3px}
+#excluded{margin-top:11px}
+#excluded b{color:var(--ink)}
+#callSummary span{overflow-wrap:anywhere}
 #activityBars{margin:18px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 48px}
 .activityGroup{gap:10px;font-size:13px;color:var(--dim)}
 .activityGroup span:first-child{min-width:68px}
@@ -262,6 +269,11 @@ button.rankRow:hover{background:#f8f9ff}
  #demoPicker{font-size:0;gap:0}
  select{font-size:12px;padding:5px}
  #activityBars{grid-template-columns:minmax(0,1fr);gap:10px}
+ #included{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:4px 6px;padding:8px 10px;font-size:12px;text-align:center}
+ #included b{display:block;font-size:16px;margin:0}
+ #excluded{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12px}
+ #excluded strong{grid-column:1/-1}
+ #excluded span{display:flex;justify-content:space-between;gap:5px}
  #rankHead{display:none}
  .rankRow{grid-template-columns:repeat(4,minmax(0,1fr));padding-block:12px}
  .rankRow:first-child{border-top:1px solid var(--light)}

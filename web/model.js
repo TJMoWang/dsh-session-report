@@ -4,9 +4,12 @@ function activityView(report) {
   const shape = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
     Object.keys(obj).every(k => keys.includes(k));
   const integer = n => Number.isSafeInteger(n) && n >= 0;
-  check(shape(report,['format','basis','events','compactions','groups','files','fileCount']));
+  const mixed = report.format === 'codex' && report.basis === 'mixed';
+  const keys = ['format','basis','events','compactions','groups','files','fileCount'];
+  if (mixed) keys.push('reconciliation');
+  check(shape(report,keys));
   check(['codex','claude'].includes(report.format) && (report.basis === 'calls' ||
-    (report.format === 'codex' && report.basis === 'items')));
+    (report.format === 'codex' && report.basis === 'items') || mixed));
   check(integer(report.events) && report.events > 0 && integer(report.compactions) && report.compactions <= report.events);
   check(Array.isArray(report.files) && Array.isArray(report.groups) && integer(report.fileCount) && report.files.length <= report.fileCount);
   const allowed = new Set(['command','read','search','edit','mcp','agent','other']);
@@ -16,6 +19,16 @@ function activityView(report) {
     actions += g.count;
   }
   check(integer(actions));
+  if (mixed) {
+    const r = report.reconciliation;
+    const fields = ['recorded','added','matched','unresolved','wrappers','pending'];
+    check(shape(r,fields) && fields.every(k => Object.hasOwn(r,k) && integer(r[k])));
+    check(r.recorded > 0 && r.recorded + r.added === actions && r.matched <= r.recorded);
+    // One item may expand into many parsed actions. Bound calls by the rows
+    // left after the session header and at least one item per matched call.
+    const calls = r.added + r.matched + r.unresolved + r.wrappers + r.pending;
+    check(calls > 0 && calls + 1 + Math.max(1,r.matched) <= report.events);
+  }
   const reads = report.groups.find(g => g.kind === 'read')?.count || 0;
   let remaining = reads;
   const files = new Map(), paths = new Set();

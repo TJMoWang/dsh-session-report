@@ -1,6 +1,12 @@
 {"type":"session_meta","payload":{"id":"synthetic-demo"}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"demo-1","name":"read_file","arguments":{"path":"/demo/src/parser.ts"}}}
 {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"demo-1","status":"completed","parsed_cmd":[{"type":"read","path":"/demo/src/parser.ts"}]}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"demo-1","output":""}}
 {"type":"compacted","payload":{}}
 {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"ContextCompaction","id":"demo-2"}}}
 {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"demo-3","status":"completed"}}}
-{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"demo-4","status":"completed","parsed_cmd":[{"type":"read","path":"/demo/src/parser.ts"}]}}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"demo-4","name":"read_file","arguments":{"path":"/demo/src/parser.ts"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"demo-4","output":""}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"demo-5","name":"apply_patch","status":"completed"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"demo-6","name":"exec","status":"completed","input":""}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"demo-7","name":"read_file","arguments":{"path":"/demo/src/parser.ts"}}}

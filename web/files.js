@@ -16,10 +16,29 @@ function fileSummary(file, changes) {
   return parts.join('  ·  ');
 }
 
+function drawCallSummary(r, total) {
+  $('callSummary').hidden = !r;
+  const included = $('included'), excluded = $('excluded');
+  included.replaceChildren();
+  excluded.replaceChildren();
+  if (!r) return;
+  function value(label, n) {
+    const part = el('span','',label + ' ');
+    part.append(el('b','',fmt(n)));
+    return part;
+  }
+  included.append(value(ui('操作记录','Recorded'),r.recorded), '+',
+    value(ui('补计调用','Added calls'),r.added), '=', value(ui('活动合计','Total'),total));
+  excluded.append(el('strong','',ui('未另计','Not added')),
+    value(ui('同号已计','Matched'),r.matched),value(ui('外层调度','Wrappers'),r.wrappers),
+    value(ui('无法核对','Unresolved'),r.unresolved),value(ui('缺结束记录','No end record'),r.pending));
+}
+
 function drawActivity() {
   const isCodex = report.format === 'codex';
   const product = isCodex ? 'Codex' : 'Claude Code';
-  const basis = report.basis === 'items' ? ui('记录的操作','Recorded actions') : ui('工具请求','Tool calls');
+  const basis = report.reconciliation ? ui('活动条目','Activity entries') :
+    report.basis === 'items' ? ui('记录的操作','Recorded actions') : ui('工具请求','Tool calls');
   const counts = report.groups.reduce((n,g) => n+g.count,0);
   $('title').textContent = product + ui(' · 会话活动',' · Session activity');
   $('stats').replaceChildren();
@@ -30,9 +49,11 @@ function drawActivity() {
     $('stats').append(metric);
   }
   $('activityTitle').textContent = basis + ui(' · 实验性支持',' · Experimental');
+  drawCallSummary(report.reconciliation,counts);
   const names = {
-    read:ui('读取','Read'),command:ui('命令','Command'),mcp:'MCP',other:ui('其他','Other'),
-    agent:ui('子任务','Agent'),edit:ui('编辑','Edit'),search:ui('搜索','Search')
+    read:isCodex ? ui('读取线索','Read hints') : ui('读取请求','Read calls'),
+    command:ui('命令','Command'),mcp:'MCP',other:ui('其他','Other'),
+    agent:ui('子任务活动','Agent activity'),edit:ui('编辑','Edit'),search:ui('搜索','Search')
   };
   const groups = [...report.groups].sort((a,b)=>b.count-a.count);
   const chart = $('activityBars');
@@ -45,12 +66,21 @@ function drawActivity() {
     chart.append(group);
   }
   if (!groups.length) chart.append(el('span','',ui('未识别到工具活动。','No tool activity identified.')));
-  const note = isCodex ? ui('整份日志优先统计记录的操作，没有操作记录时才统计工具调用。部分读取可能未列出。',
-    'Recorded actions take priority for the entire log. Tool calls are used only as a fallback. Some reads may be missing.') :
-    ui('按调用编号统计 Read 请求，包括后续失败的请求。未解析 Bash 里的文件操作。',
-      'Read requests are counted by call ID, including requests that later failed. Shell commands are not inspected.');
+  let note;
+  if (!isCodex) note = ui('按调用编号统计 Read 请求，包括后续失败的请求。未解析 Bash 里的文件操作。',
+    'Read requests are counted by call ID, including requests that later failed. Shell commands are not inspected.');
+  else if (report.reconciliation) note = ui(
+    '一条命令可能拆成多个动作。只补计能排除重复、已有结果或结束状态的直接调用。外层调度可能包含多个动作，单独列出。',
+    'One command can contain several actions. Only distinct direct calls with a result or final status are added. Wrappers can contain multiple actions.');
+  else if (report.basis === 'items') note = ui('这份报告只统计操作记录。旧报告可重开原日志核对工具调用。',
+    'This report counts recorded actions only. Reopen the original log to check for additional calls.');
+  else note = ui('按有结果或结束状态的工具调用统计，含失败调用。',
+    'Counts calls with a result or final status, including failures.');
   $('more').textContent = $('activityNote').textContent = note + ui(' 这些记录无法证明成功读取或同文重读。',
     ' These records cannot establish successful reads or identical rereads.');
+  if (report.reconciliation) $('more').textContent += ui(
+    ' 同号已计表示调用与已有操作的编号和类别相符。无法核对包括编号缺失、记录冲突或仍有可能重复的调用。缺结束记录表示没找到对应结果或终态。失败和取消也可能有终态。',
+    ' Matched calls share an ID and a compatible category with a recorded action. Unresolved calls lack reliable IDs, conflict or may duplicate other records. No end record means a result or final status was missing. Failed and canceled calls can have a final status.');
 }
 
 function updateView() {

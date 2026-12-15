@@ -10,7 +10,7 @@ Preview 2 adds file rankings for DeepSeek Harness v4 and experimental activity r
 
 ## Try the viewer
 
-**Development build** — Rebuild the viewer from this source to filter DSH rereads by their position after compaction and inspect pairs with changed text. The Preview 2 download above predates both features.
+**Development build** — Rebuild the viewer from this source to filter DSH rereads by position after compaction, inspect pairs with changed text and reconcile Codex actions with tool calls. The Preview 2 download above predates these features.
 
 Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and select **English**. Try it offline without an account or your own logs. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
@@ -39,7 +39,13 @@ Open `test/store.ts` to see events `#367` and `#369` for lines 22–46. The text
 | Codex rollout | Identifiable read hints | Recognizes structured reads and some single-path PowerShell `Get-Content` commands. Relative paths require a working directory recorded on the action. |
 | Claude Code | `Read` requests deduplicated by call ID | Includes requests that later failed. Lists identifiable paths and does not inspect commands inside Bash or PowerShell. |
 
-Codex uses one source for the whole log. Completed action records, including failed actions, take priority. Only when absent does the report count calls with a result or terminal status. This avoids double-counting but may miss reads found only in calls in mixed logs. Compound commands and scripts can also hide reads.
+**Mixed Codex logs** — The development demo has 12 records. Two actions describe a read and an edit. The first read also appears as a call with the same ID, so it counts once. Another call reads the same path with a distinct ID and a result. Adding this call brings the total to 3 entries, including 2 read hints. A pending read stays outside the total.
+
+The development build counts actions in `item_completed` first. One command can contain multiple actions. Direct calls in `response_item` are checked against compatible action categories using `call_id`, falling back to the item's `id` when the item lacks a call ID. Only distinct direct calls with a call ID and a result or terminal status are added. Failures and cancellations can have a terminal status.
+
+Mixed reports use `basis: "mixed"`. In `reconciliation`, `recorded + added` equals the activity total. The other four counts describe calls left out of that sum. These include matched calls, wrappers (one `exec` may contain several actions), unresolved calls and calls with no end record. Missing or conflicting IDs and unpaired actions of a compatible type can leave calls unresolved. Compound commands and scripts can hide file paths.
+
+Single-source reports still use `items` or `calls`. Preview 2 selected one source for the whole log. The new viewer can open older reports. Reopen the original log to check for calls missing from those reports. Use the new viewer for mixed JSON.
 
 Both activity reports show tool activity and compaction markers. Other commands may also read files. These records cannot establish successful reads or identical rereads. Codex support was checked against local log structure and synthetic samples. Claude Code support was checked only against public fields and synthetic samples. [Anthropic documents](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored) that the internal transcript format can change.
 

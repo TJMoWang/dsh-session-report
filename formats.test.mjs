@@ -65,6 +65,17 @@ for (const format of ['codex','claude']) {
   });
 }
 
+test('Codex CLI explains the mixed total without printing IDs, paths or arguments',() => {
+  const zh=run('session-report.mjs','example.codex.jsonl','--top','0');
+  const en=run('session-report.mjs','example.codex.jsonl','--lang','en');
+  assert.equal(zh.status,0);
+  assert.equal(en.status,0);
+  assert.match(zh.stdout,/操作记录 2 \+ 补计调用 1 = 活动合计 3/);
+  assert.match(en.stdout,/Recorded actions 2 \+ added calls 1 = total 3/);
+  assert.match(en.stdout,/Matched 1.*Wrappers 1.*Unresolved 1.*No end record 1/);
+  assert.doesNotMatch(zh.stdout+en.stdout,/demo-|parser\.ts|read_file|apply_patch/);
+});
+
 test('unusable display paths never prevent the rest of the activity report from opening',async () => {
   const path = '/demo/\u202eprivate.txt';
   for (const rows of [
@@ -88,6 +99,37 @@ test('activity imports reject extra data, duplicate counts, invalid IDs and impo
   ]) assert.throws(()=>buildView({...data,...change}),/活动报告/);
   await assert.rejects(analyzeLog([{type:'not-a-log',secret:'PRIVATE'}]),/不支持/);
   await assert.rejects(analyzeLog([]),/输入为空/);
+});
+
+test('Codex mixed imports validate actions and calls independently, preserving older reports', () => {
+  const report = {format:'codex',basis:'mixed',events:9,compactions:0,
+    groups:[{kind:'command',count:10},{kind:'read',count:1}],files:[],fileCount:1};
+  const counts = {recorded:10,added:1,matched:2,unresolved:1,wrappers:1,pending:1};
+  const mixed = {...report,reconciliation:counts};
+  assert.equal(buildView(mixed).activity,true); // More parsed actions than rows.
+  for (const basis of ['items','calls']) {
+    assert.equal(buildView({...report,basis,events:30}).activity,true);
+    assert.throws(() => buildView({...mixed,basis}),/活动报告/);
+  }
+  const reject = data => assert.throws(() => buildView(data),{message:'活动报告字段缺失或无效。'});
+  reject(report);
+  reject({...mixed,format:'claude'});
+  reject({...mixed,events:8});
+  const unmatched = {...report,events:6,reconciliation:{...counts,matched:0}};
+  assert.equal(buildView(unmatched).activity,true);
+  reject({...unmatched,events:5});
+  reject({...mixed,reconciliation:null});
+  for (const key of Object.keys(counts)) {
+    const copy = {...counts};
+    delete copy[key];
+    reject({...report,reconciliation:copy});
+  }
+  for (const changes of [
+    {extra:'PRIVATE'}, {pending:'PRIVATE'}, {wrappers:0.5}, {unresolved:-1},
+    {added:0}, {recorded:9}, {recorded:0,added:11,matched:0},
+    {recorded:1,added:10,matched:2},
+    {recorded:11,added:0,matched:0,unresolved:0,wrappers:0,pending:0},
+  ]) reject({...report,events:30,reconciliation:{...counts,...changes}});
 });
 
 test('the shipped worker parses both activity formats with the same result as the CLI',async () => {

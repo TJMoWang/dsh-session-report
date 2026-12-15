@@ -11,6 +11,7 @@ const help = (en ? [
   'node session-report.mjs <log> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
   'Open a DSH v4 log, Codex rollout or Claude Code transcript (.jsonl, .jsonl.zstd or .jsonl.zst).',
   'Codex and Claude Code show activity only. --segments and --repeats apply only to DSH.',
+  'For mixed Codex logs, the report separates recorded actions, additional calls and calls left out of the total.',
   '--lang en selects English. The default is Chinese (--lang zh).',
   '--paths adds local file paths alongside anonymous IDs. Keep this output private.',
   '--top N limits the file table. Use 0 to hide it. --segments compares segments between compactions.',
@@ -21,6 +22,7 @@ const help = (en ? [
   'node session-report.mjs <日志文件> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
   '接受 .jsonl / .jsonl.zstd / .jsonl.zst。每次读取一份完整日志。DSH v4 需要 session 头。',
   '也可打开 Codex 或 Claude Code JSONL 查看活动统计。--segments 和 --repeats 仅适用于 DSH v4。',
+  'Codex 混合日志分别列出操作记录、补计调用和未另计的调用。',
   '--lang en 切换英文，默认中文（--lang zh）。',
   '默认用编号代替路径，--paths 显示原始路径，仅供本机查看。',
   '--top N 控制榜单行数，0 隐藏榜单。--json 导出活动报告。DSH 报告含分段数据，导入页面时还需 --repeats。',
@@ -130,13 +132,24 @@ function render({ events, seeded, requests: q, reads: r, compactions: c, totals:
 
 function renderActivity(data) {
   const codex = data.format === 'codex';
-  const names = {command:'命令',read:'读取',search:'搜索',edit:'编辑',mcp:'MCP',agent:'子任务',other:'其他'};
+  const names = {command:'命令',read:codex?'读取线索':'读取请求',search:'搜索',edit:'编辑',mcp:'MCP',agent:'子任务活动',other:'其他'};
+  const labels = {read:codex?'Read hints':'Read calls',agent:'Agent activity'};
   const label = codex ? 'Codex' : 'Claude Code';
-  const basis = data.basis === 'items' ? (en ? 'Recorded actions' : '记录的操作') : (en ? 'Tool calls' : '工具请求');
+  const r = data.reconciliation;
+  const basis = r ? (en ? 'Activity entries' : '活动条目') :
+    data.basis === 'items' ? (en ? 'Recorded actions' : '记录的操作') : (en ? 'Tool calls' : '工具请求');
   const lines = [label + (en ? ' · Activity preview' : ' · 活动预览'),
     (en ? 'Records ' : '记录数 ') + data.events + (en ? ' · Compaction markers ' : ' · 压缩标记 ') + data.compactions,
-    basis + '  ' + data.groups.map(g => (en ? g.kind : names[g.kind]) + ' ' + g.count).join('  ·  '),
-    (en ? 'Paths shown ' : '已列路径 ') + data.files.length + ' / ' + data.fileCount];
+    basis + '  ' + data.groups.map(g => (en ? labels[g.kind] ?? g.kind : names[g.kind]) + ' ' + g.count).join('  ·  ')];
+  if (r) {
+    lines.push((en ? 'Recorded actions ' : '操作记录 ') + r.recorded + (en ? ' + added calls ' : ' + 补计调用 ') +
+      r.added + (en ? ' = total ' : ' = 活动合计 ') + (r.recorded + r.added),
+      (en ? 'Not added  ·  Matched ' : '未另计  ·  同号已计 ') + r.matched +
+      (en ? '  ·  Wrappers ' : '  ·  外层调度 ') + r.wrappers +
+      (en ? '  ·  Unresolved ' : '  ·  无法核对 ') + r.unresolved +
+      (en ? '  ·  No end record ' : '  ·  缺结束记录 ') + r.pending);
+  }
+  lines.push((en ? 'Paths shown ' : '已列路径 ') + data.files.length + ' / ' + data.fileCount);
   if (data.files.length) {
     lines.push('ID\t' + (codex ? (en ? 'Read hints' : '读取线索') : (en ? 'Read requests' : '读取请求')) +
       (data.files[0].path ? (en ? '\tLocal path (keep private)' : '\t本机路径（请勿转发）') : ''));

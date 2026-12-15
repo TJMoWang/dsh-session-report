@@ -20,7 +20,8 @@ const output = id => response({ type: 'function_call_output', call_id: id, outpu
 test('Codex synthetic stream and inlined browser implementation agree', async () => {
   const demo = new URL('./example.codex.jsonl', import.meta.url);
   const expected = {
-    format: 'codex', events: 6, compactions: 1, basis: 'items',
+    format: 'codex', events: 12, compactions: 1, basis: 'mixed',
+    reconciliation: { recorded: 2, added: 1, matched: 1, unresolved: 1, wrappers: 1, pending: 1 },
     groups: [{ kind: 'edit', count: 1 }, { kind: 'read', count: 2 }],
     files: [{ id: 'F1', path: '/demo/src/parser.ts', count: 2 }],
   };
@@ -43,10 +44,95 @@ test('One operation per parsed action, stable first-seen IDs, no messages or dup
     event({ type: 'Reasoning' }), event({ type: 'AgentMessage' }), event({ type: 'UserMessage' }),
     image, image, call('b', 'apply_patch'), output('b'),
   );
-  assert.equal(report.basis, 'items');
+  assert.equal(report.basis, 'mixed');
+  assert.deepEqual(report.reconciliation, { recorded: 11, added: 0, matched: 0, unresolved: 2, wrappers: 0, pending: 0 });
   assert.deepEqual(counts(report), { command: 2, edit: 1, mcp: 1, agent: 1, other: 1, read: 4, search: 1 });
   assert.deepEqual(report.files, [{ id: 'F2', path: '/b', count: 3 }, { id: 'F1', path: '/a', count: 1 }]);
   assert.doesNotMatch(JSON.stringify(report), /PRIVATE/);
+});
+
+test('Mixed logs match by ID in either order and keep distinct runs of the same command', async () => {
+  const cmd = { cmd: "Get-Content '/demo'" };
+  const items = [
+    event({ type: 'AgentMessage', id: 'a' }), event({ type: 'ContextCompaction', id: 'a' }),
+    event({ type: 'CommandExecution', id: 'a', parsed_cmd: [read('/demo')] }),
+    event({ type: 'FileChange', id: 'item-edit', call_id: 'patch' }),
+  ];
+  const calls = [
+    call('a', 'exec_command', cmd), call('b', 'exec_command', cmd),
+    call('patch', 'apply_patch'), output('b'), output('patch'), output('a'), output('b'),
+  ];
+  const report = await run(...items, ...calls);
+  assert.deepEqual(await run(...calls, ...items), report);
+  assert.equal(report.basis, 'mixed');
+  assert.equal(report.compactions, 1);
+  assert.deepEqual(report.reconciliation, { recorded: 2, added: 1, matched: 2, unresolved: 0, wrappers: 0, pending: 0 });
+  assert.deepEqual(counts(report), { edit: 1, read: 2 });
+  assert.deepEqual(report.files, [{ id: 'F1', path: '/demo', count: 2 }]);
+});
+
+test('Mixed logs keep unlinked same-kind records, missing call IDs and kind conflicts unresolved', async () => {
+  const report = await run(
+    event({ type: 'CommandExecution', id: 'item-id', parsed_cmd: [read('/demo')] }),
+    call('unlinked', 'read_file', { path: '/demo' }), output('unlinked'),
+    event({ type: 'McpToolCall', id: 'conflict' }),
+    call('conflict', 'apply_patch'), output('conflict'),
+    response({ type: 'function_call', id: 'response-id', name: 'spawn_agent', status: 'completed' }),
+  );
+  assert.deepEqual(report.reconciliation, { recorded: 2, added: 0, matched: 0, unresolved: 3, wrappers: 0, pending: 0 });
+  assert.deepEqual(counts(report), { mcp: 1, read: 1 });
+  assert.deepEqual(report.files, [{ id: 'F1', path: '/demo', count: 1 }]);
+});
+
+test('Mixed logs separate wrappers and pending calls from terminal direct tools', async () => {
+  const report = await run(
+    event({ type: 'FileChange', id: 'change' }),
+    response({ type: 'custom_tool_call', call_id: 'outer', name: 'exec', input: 'PRIVATE' }),
+    response({ type: 'custom_tool_call_output', call_id: 'outer' }),
+    response({ type: 'function_call', namespace: 'functions', name: 'wait', call_id: 'wait' }), output('wait'),
+    response({ type: 'function_call', namespace: 'mcp__demo', name: 'exec', call_id: 'm', status: 'failed' }),
+    response({ type: 'function_call', name: 'wait_agent', call_id: 'w', status: 'cancelled' }),
+    call('r', 'read_file', { path: '/PRIVATE_PENDING' }),
+    response({ type: 'custom_tool_call_output', call_id: 'r' }), output('orphan'),
+  );
+  assert.deepEqual(report.reconciliation, { recorded: 1, added: 2, matched: 0, unresolved: 0, wrappers: 2, pending: 1 });
+  assert.deepEqual(counts(report), { edit: 1, mcp: 1, agent: 1 });
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE|outer|orphan/);
+});
+
+test('An item with multiple parsed actions covers one call, preserving file IDs before additional reads', async () => {
+  const shell = event({ type:'CommandExecution', id:'local', call_id:'cmd',
+    parsed_cmd:[read('/first'),read('/second'),{type:'search'}] });
+  const report = await run(call('extra','read_file',{path:'/third'}), output('extra'),
+    shell, shell, call('cmd','exec_command'), output('cmd'),
+    call('extra','read_file',{path:'/third'}), output('extra'));
+  assert.deepEqual(counts(report),{read:3,search:1});
+  assert.deepEqual(report.files.map(f => [f.id,f.path]),[['F1','/first'],['F2','/second'],['F3','/third']]);
+  assert.deepEqual(report.reconciliation,{recorded:3,added:1,matched:1,unresolved:0,wrappers:0,pending:0});
+});
+
+test('One parent call can carry two distinct completed items', async () => {
+  const part = id => event({type:'CommandExecution', id, call_id:'parent', parsed_cmd:[read('/demo')]});
+  const report = await run(call('parent','exec_command'),part('a'),part('b'),part('a'),output('parent'));
+  assert.deepEqual(report.reconciliation,{recorded:2,added:0,matched:1,unresolved:0,wrappers:0,pending:0});
+  assert.deepEqual(report.files,[{id:'F1',path:'/demo',count:2}]);
+});
+
+test('Conflicting records stay unresolved and never expose a disputed path', async () => {
+  const report = await run(event({type:'FileChange',id:'edit'}),
+    call('x','read_file',{path:'/PRIVATE1'}), call('x','read_file',{path:'/PRIVATE2'}), output('x'),
+    call('y','read_file',{path:'/PRIVATE3'}),output('y'),
+    event({type:'CommandExecution',id:'y'}), event({type:'FileChange',id:'y'}),
+    response({type:'function_call',name:'exec',namespace:'other',call_id:'z',status:'completed'}));
+  assert.deepEqual(report.reconciliation,{recorded:2,added:0,matched:0,unresolved:3,wrappers:0,pending:0});
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE/);
+});
+
+test('Standalone agent completion notifications do not swallow direct list requests', async () => {
+  const report = await run(event({type:'SubAgentActivity',kind:'completed',id:'notification'}),
+    call('list','list_agents'),output('list'));
+  assert.deepEqual(counts(report),{agent:2});
+  assert.equal(report.reconciliation.added,1);
 });
 
 test('Compacted records take precedence over ContextCompaction mirrors', async () => {

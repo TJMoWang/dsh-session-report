@@ -4,19 +4,17 @@ export async function codexActivity(events) {
   const invalid = () => new Error('不支持这份活动日志。');
   const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
   const nonempty = x => typeof x === 'string' && x.trim() !== '';
-  const tally = () => ({
-    counts: { command: 0, edit: 0, mcp: 0, agent: 0, other: 0, read: 0, search: 0 },
-    files: new Map(),
-  });
-  const items = tally(), calls = tally();
-  const itemIds = new Set(), byId = new Map(), operations = [];
-  let total = 0, compacted = 0, contexts = 0, hasItems = false;
+  const counts = { command: 0, edit: 0, mcp: 0, agent: 0, other: 0, read: 0, search: 0 };
+  const files = new Map();
+  const contextIds = new Set(), itemIds = new Map(), covered = new Map();
+  const byId = new Map(), unlinked = new Map(), operations = [];
+  const uncertain = new Set();
+  let total = 0, compacted = 0, contexts = 0;
 
-  function add(to, kind, path) {
-    to.counts[kind]++;
+  function add(kind, path) {
+    counts[kind]++;
     if (kind !== 'read' || !nonempty(path) ||
         /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(path)) return;
-    const files = to.files;
     if (!files.has(path)) files.set(path, { id: 'F' + (files.size + 1), path, count: 0 });
     files.get(path).count++;
   }
@@ -92,39 +90,64 @@ export async function codexActivity(events) {
   function command(item) {
     const actions = Array.isArray(item.parsed_cmd) && item.parsed_cmd.length ? item.parsed_cmd : [null];
     for (const part of actions) {
-      if (part?.type === 'read') add(items, 'read', locatedPath(part.path, item.cwd));
-      else if (part?.type === 'search') add(items, 'search');
+      if (part?.type === 'read') add('read', locatedPath(part.path, item.cwd));
+      else if (part?.type === 'search') add('search');
       else {
         const path = actions.length === 1 && (!part || part.type === 'unknown')
           ? literalPath(item.command, part?.cmd, item.cwd) : undefined;
-        add(items, path ? 'read' : 'command', path);
+        add(path ? 'read' : 'command', path);
       }
     }
   }
 
   function completed(item) {
     if (!record(item) || !nonempty(item.type)) throw invalid();
-    if (nonempty(item.id)) {
-      if (itemIds.has(item.id)) return;
-      itemIds.add(item.id);
+    if (item.type === 'ContextCompaction') {
+      if (!nonempty(item.id) || !contextIds.has(item.id)) contexts++;
+      if (nonempty(item.id)) contextIds.add(item.id);
+      return;
     }
-    if (item.type === 'ContextCompaction') { contexts++; return; }
     if (['Reasoning', 'UserMessage', 'AgentMessage', 'AssistantMessage', 'Message', 'Plan'].includes(item.type)) return;
-    if (!hasItems) {
-      hasItems = true;
-      operations.length = 0;
-      byId.clear();
-    }
+    let kind;
     switch (item.type) {
-      case 'CommandExecution': command(item); break;
-      case 'FileChange': add(items, 'edit'); break;
-      case 'McpToolCall': add(items, 'mcp'); break;
+      case 'CommandExecution': kind = 'command'; break;
+      case 'FileChange': kind = 'edit'; break;
+      case 'McpToolCall': kind = 'mcp'; break;
       case 'SubAgentActivity':
       case 'CollabAgentToolCall':
-      case 'CollabToolCall': add(items, 'agent'); break;
-      case 'WebSearch': add(items, 'search'); break;
-      default: add(items, 'other');
+      case 'CollabToolCall': kind = 'agent'; break;
+      case 'WebSearch': kind = 'search'; break;
+      default: kind = 'other';
     }
+    // Item IDs can be local to a different stream. Prefer an explicit call ID.
+    const explicit = nonempty(item.call_id);
+    const key = explicit ? item.call_id : item.id;
+    const identified = nonempty(item.id);
+    if (identified) {
+      const prior = itemIds.get(item.id);
+      if (prior) {
+        if (prior !== key || covered.get(prior)?.kind !== kind) {
+          covered.get(prior).conflict = true;
+          uncertain.add(kind);
+        }
+        return;
+      }
+      itemIds.set(item.id, key);
+    }
+    if (nonempty(key)) {
+      const prior = covered.get(key);
+      if (prior) {
+        if (prior.kind !== kind) { prior.conflict = true; uncertain.add(kind); }
+        // Distinct item IDs can share a parent call. Count each recorded item,
+        // but mark the parent as covered only once.
+        if (!identified || !prior.identified) return;
+      } else {
+        covered.set(key, { kind, explicit, identified,
+          completion: item.type === 'SubAgentActivity' && item.kind === 'completed' });
+      }
+    } else uncertain.add(kind);
+    if (kind === 'command') command(item);
+    else add(kind);
   }
 
   function classify(call) {
@@ -149,7 +172,7 @@ export async function codexActivity(events) {
     return ['other'];
   }
 
-  function fallback(call) {
+  function observe(call) {
     if (!record(call) || !nonempty(call.type)) return;
     const id = call.call_id;
     if (call.type === 'function_call_output' || call.type === 'custom_tool_call_output') {
@@ -158,17 +181,58 @@ export async function codexActivity(events) {
       return;
     }
     if (!['function_call', 'custom_tool_call', 'local_shell_call', 'mcp_call', 'web_search_call'].includes(call.type)) return;
-    const key = nonempty(id) ? id : call.id;
+    const linked = nonempty(id);
+    const key = linked ? id : call.id;
+    const index = linked ? byId : unlinked;
     const done = ['completed', 'failed', 'cancelled', 'canceled'].includes(call.status);
-    if (nonempty(key) && byId.has(key)) {
-      if (done) byId.get(key).done = true;
+    const output = call.type === 'custom_tool_call' ? 'custom_tool_call_output' : 'function_call_output';
+    const activity = classify(call);
+    const wrapper = activity[0] === 'other' && (!call.namespace || call.namespace === 'functions') &&
+      (call.name === 'exec' || call.name === 'wait' || call.name === 'functions.exec' || call.name === 'functions.wait');
+    const prior = nonempty(key) && index.get(key);
+    if (prior) {
+      if (prior.output !== output || prior.wrapper !== wrapper || prior.activity[0] !== activity[0] ||
+          prior.activity[1] !== activity[1]) prior.conflict = true;
+      if (done) prior.done = true;
       return;
     }
-    if (!done && !nonempty(id)) return;
-    const output = call.type === 'custom_tool_call' ? 'custom_tool_call_output' : 'function_call_output';
-    const operation = { activity: classify(call), output, done };
+    // Keep only classification and linkage data. Never retain shell bodies or tool outputs.
+    const operation = { id: linked ? id : undefined, activity, output, done, wrapper };
     operations.push(operation);
-    if (nonempty(key)) byId.set(key, operation);
+    if (nonempty(key)) index.set(key, operation);
+  }
+
+  // One completed shell command may account for multiple parsed reads or searches.
+  function compatible(kind, activity) {
+    return (kind !== 'other' && kind === activity) ||
+      (kind === 'command' && (activity === 'read' || activity === 'search'));
+  }
+
+  function reconcile(recorded) {
+    const stats = { recorded, added:0, matched:0, unresolved:0, wrappers:0, pending:0 };
+    for (const [key, item] of covered) {
+      const call = byId.get(key);
+      // A completion notification can arrive independently of a subagent request.
+      if (item.conflict || (!item.explicit && !item.completion &&
+          (!call || call.conflict || !compatible(item.kind, call.activity[0])))) uncertain.add(item.kind);
+    }
+    const ambiguous = [...uncertain];
+    for (const call of operations) {
+      const kind = call.activity[0], item = covered.get(call.id);
+      if (call.conflict) stats.unresolved++;
+      else if (call.wrapper) stats.wrappers++;
+      else if (item) {
+        if (!item.conflict && compatible(item.kind, kind)) stats.matched++;
+        else stats.unresolved++;
+      } else if (!call.done) stats.pending++;
+      else if (!call.id || kind === 'other' || itemIds.has(call.id) ||
+          ambiguous.some(source => compatible(source, kind))) stats.unresolved++;
+      else {
+        stats.added++;
+        add(...call.activity);
+      }
+    }
+    return stats;
   }
 
   if (!events?.[Symbol.iterator] && !events?.[Symbol.asyncIterator]) throw invalid();
@@ -181,15 +245,19 @@ export async function codexActivity(events) {
     if (row.type === 'session_meta') throw invalid();
     if (row.type === 'compacted') compacted++;
     else if (row.type === 'event_msg' && row.payload?.type === 'item_completed') completed(row.payload.item);
-    else if (!hasItems && row.type === 'response_item') fallback(row.payload);
+    else if (row.type === 'response_item') observe(row.payload);
   }
   if (!total) throw invalid();
-  // Parallel results can arrive out of order. Assign IDs in request order.
-  for (const operation of operations) if (operation.done) add(calls, ...operation.activity);
-  const { counts, files } = hasItems ? items : calls;
+  const recorded = Object.values(counts).reduce((n, value) => n + value, 0);
+  // Resolve after both streams end. Keep existing file IDs and append new paths in request order.
+  const reconciliation = recorded && operations.length ? reconcile(recorded) : undefined;
+  if (!recorded) {
+    for (const operation of operations) if (operation.done) add(...operation.activity);
+  }
   return {
     format: 'codex', events: total, compactions: compacted || contexts,
-    basis: hasItems ? 'items' : 'calls',
+    basis: reconciliation ? 'mixed' : recorded ? 'items' : 'calls',
+    ...(reconciliation ? { reconciliation } : {}),
     groups: Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => ({ kind, count })),
     files: Array.from(files.values()).sort((a, b) => b.count - a.count),
   };
