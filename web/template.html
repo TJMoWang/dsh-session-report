@@ -33,8 +33,8 @@
     <div class="actions">
       <button id="language" class="link" lang="en">English</button>
       <span class="local"><svg class="icon"><use href="#lock"/></svg>仅在本机处理</span>
-      <button id="saveReport" class="button" title="导出不含路径和正文的 JSON 报告" aria-label="导出匿名报告"><svg class="icon"><use href="#save"/></svg><span>导出匿名报告</span></button>
-      <button id="openFile" class="button solid"><svg class="icon"><use href="#open"/></svg>打开日志</button>
+      <button id="saveReport" class="button" data-term="anonymous" aria-label="导出匿名报告"><svg class="icon"><use href="#save"/></svg><span>导出匿名报告</span></button>
+      <button id="openFile" class="button solid" data-term="open"><svg class="icon"><use href="#open"/></svg>打开日志</button>
       <input type="file" id="upload" accept=".jsonl,.zstd,.zst,.json" hidden>
     </div>
   </div>
@@ -42,16 +42,17 @@
 <main class="shell">
   <div id="notice" role="alert" hidden></div>
   <section class="intro" aria-labelledby="title">
-    <div class="title-row"><h1 id="title">压缩与重读</h1><span id="source"></span>
+      <div class="title-row"><h1 id="title">压缩与重读</h1><button id="source" class="term"></button>
       <button id="reset" class="link" hidden><svg class="icon"><use href="#rotate"/></svg>返回示例</button>
     </div>
     <div class="stats" id="stats"></div>
+      <span id="termHint">悬停或轻点虚线词，查看用途</span>
     <button id="guide" class="link"><svg class="icon"><use href="#help"/></svg>怎么看这份报告</button>
   </section>
   <div class="viewBar">
     <div id="views" role="group" aria-label="查看方式">
-      <button id="timelineTab"><svg class="icon"><use href="#activity"/></svg>压缩时间线</button>
-      <button id="fileTab"><svg class="icon"><use href="#paper"/></svg>文件排行</button>
+      <button id="timelineTab" data-term="timeline"><svg class="icon"><use href="#activity"/></svg>压缩时间线</button>
+      <button id="fileTab" data-term="ranking"><svg class="icon"><use href="#paper"/></svg>文件排行</button>
     </div>
     <label id="demoPicker">切换示例<select id="demoSelect" aria-label="切换示例">
       <option value="dsh">DSH v4</option><option value="codex">Codex</option><option value="claude">Claude Code</option>
@@ -68,8 +69,8 @@
   </section>
   <section id="timeline" class="timeline panel" aria-labelledby="chartTitle">
     <div class="chart-head">
-      <h2 id="chartTitle">压缩时间线</h2>
-      <div class="legend"><span class="dot"></span>仅跨一次<span class="dot far"></span>跨多次</div>
+      <h2 id="chartTitle"><button class="term" data-term="timeline">压缩时间线</button></h2>
+      <div class="legend"><span class="dot"></span><button class="term" data-term="adjacent">仅跨一次</button><span class="dot far"></span><button class="term" data-term="multiple">跨多次</button></div>
     </div>
     <div class="plot" id="plot"><div id="axis"></div><div id="scrollplot"><div id="bars" role="group" aria-label="选择成功压缩，左右方向键可切换"></div></div></div>
     <div id="chartEmpty" hidden>这份会话没有成功压缩。下方可查看同一段内的重读。</div>
@@ -84,49 +85,54 @@
           <button class="square" id="forward" aria-label="下一次压缩"><svg class="icon"><use href="#next"/></svg></button>
         </div>
         <h2 id="compareTitle" aria-live="polite"></h2>
-        <code id="seq"></code>
+        <button id="seq" class="term" data-term="seq"></button>
       </div>
       <div class="tabs" role="group" aria-label="重读范围">
-        <button data-mode="all">跨过本次</button>
-        <button data-mode="adjacent">仅相邻两段</button>
-        <button data-mode="session">整份会话</button>
+        <button data-mode="all" data-term="all">跨过本次</button>
+        <button data-mode="adjacent" data-term="adjacent">仅相邻两段</button>
+        <button data-mode="session" data-term="session">整份会话</button>
       </div>
       <label id="sortWrap" hidden>排序<select id="order"></select></label>
     </div>
     <p id="rankNote" hidden></p>
     <div class="tools">
       <div id="comparison" role="group" aria-label="比较结果" hidden>
-        <button id="sameKind"></button>
-        <button id="changedKind"></button>
+        <button id="historyKind" data-term="history" hidden></button>
+        <button id="sameKind" data-term="same"></button>
+        <button id="changedKind" data-term="changed"></button>
       </div>
       <label class="find"><svg class="icon"><use href="#search"/></svg><input type="search" id="query" placeholder="搜索文件或行号" aria-label="搜索文件或行号" maxlength="130" autocomplete="off" spellcheck="false"></label>
-      <select id="readOrder" aria-label="最近一次压缩后的成功读取顺序" hidden>
+      <select id="readOrder" data-term="order" aria-label="最近一次压缩后的成功读取顺序" hidden>
         <option value="0">读取顺序不限</option>
         <option value="1">压缩后第 1 次</option>
         <option value="3">压缩后前 3 次</option>
         <option value="5">压缩后前 5 次</option>
       </select>
       <span class="found" id="found" role="status"></span>
-      <label class="toggle" id="switchwrap"><input type="checkbox" id="paths" role="switch"><i></i>显示路径</label>
+      <label class="toggle" id="switchwrap"><input type="checkbox" data-term="paths" id="paths" role="switch"><i></i>显示路径</label>
     </div>
-    <div class="headings grid"><span>文件</span><span>行号</span><div class="pair"><span>上次读取</span><span id="boundaryLabel"></span><span>再次读取</span></div><span>间隔</span><span></span></div>
+    <div class="headings grid"><button class="term" data-term="files">文件</button><button class="term" data-term="range">行号</button><div class="pair"><button class="term" data-term="seq">上次读取</button><span id="boundaryLabel"></span><button class="term" data-term="seq">再次读取</button></div><button class="term" data-term="gap">间隔</button><span></span></div>
+    <div class="historyGrid" id="historyHead" hidden></div>
     <div id="rankHead" class="rankGrid" hidden></div>
     <div id="rows"></div>
     <div id="pages" hidden><button class="button" id="prevPage">上一页</button><span id="pageCount"></span><button class="button" id="nextPage">下一页</button></div>
   </section>
-  <footer><span id="dshFoot">同文重读按相同路径、相同行号和相同文字核对。重读本身无法证明内容遗忘。</span><span>可拖入 .jsonl、.zstd、.zst 或报告 .json</span></footer>
+  <footer><span id="dshFoot">同文重读按相同路径、相同行号和相同文字核对。重读本身无法证明内容遗忘。</span><button class="term" data-term="jsonl">可拖入 .jsonl、.zstd、.zst 或报告 .json</button></footer>
 </main>
 <div id="drop" hidden><svg class="icon"><use href="#open"/></svg>松开以分析这份本机日志</div>
 <div id="tip" role="tooltip" hidden></div>
+<div id="termTip" role="tooltip" hidden><strong></strong><p id="termDefinition"></p></div>
 <div id="toast" role="status" hidden></div>
 <dialog id="busy"><h2>正在本机分析</h2><progress max="1"></progress><p>日志留在这台设备上。</p><button id="cancel" class="button">取消分析</button></dialog>
 <dialog id="manual">
   <div class="modal-head"><h2>怎么看这份报告</h2><button class="square" id="closeManual" aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button></div>
+  <details id="glossary"><summary>术语速查</summary><dl></dl></details>
   <div id="dshGuide">
   <p>选择一根柱子，查看哪些读取分别发生在这次压缩之前和之后。相同文件、起止行和返回文字都一致才计一次重读。展开行可查看两次结果的事件序号。</p>
   <h3>三个范围</h3>
   <p><b>跨过本次</b>包含中间还经历过其他压缩的记录。<b>仅相邻两段</b>只保留中间恰好一次压缩的记录。<b>整份会话</b>还包含同段重读，每对只算一次。每次成功压缩开启下一段。</p>
   <p>文件排行按完整路径分开计数。点击文件或选择「整份会话」可切换同文重读和同行已变。后者表示连续两次读同一行段时返回的文字不同，无法据此判断谁改了文件。柱状图只统计同文重读。</p>
+  <p>点进文件后选「全部读取」，可逐次核对成功读取，包括首次读到的行段。旧报告没有逐次记录时，重新打开原日志即可补算。</p>
   <p>读取顺序从两次读取之间最后一次成功压缩结束算起。按结果返回顺序统计所有文件的成功读取，搜索、失败和未执行的请求不占位。筛选只影响明细，旧报告缺少顺序时可重开原日志。</p>
   </div>
   <h3>本次统计</h3><p id="more"></p>

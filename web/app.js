@@ -10,13 +10,119 @@ const sourceLabels = { sample:'示例会话', log:'本机日志', report:'本机
 const englishSources = { sample:'Demo session', log:'Local log', report:'Local report', snapshot:'Snapshot' };
 const pairCount = n => ui(fmt(n) + ' 对重读', fmt(n) + (n === 1 ? ' pair' : ' pairs'));
 let lastError = '';
-let report, view, selected = 0, mode, page, source, showChanges, active = null, toastTimer;
+let report, view, selected = 0, mode, page, source, showChanges, showHistory, active = null, toastTimer;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+function term(key, label = ui(...termHelp[key]), cls = '') {
+  const button = el('button', cls ? 'term ' + cls : 'term', label);
+  button.dataset.term = key;
+  return button;
+}
+function metric(key, label, count) {
+  const item = term(key, '', 'metric');
+  item.append(el('span','',label), ' ', el('b','',fmt(count)));
+  $('stats').append(item);
+}
+
+// Plain terms open on tap. Existing controls keep their original click action.
+const bubble = $('termTip');
+let anchorTerm, termTimer, tappedTerm;
+function dismissTerm() {
+  clearTimeout(termTimer);
+  anchorTerm?.removeAttribute('aria-describedby');
+  anchorTerm = tappedTerm = null;
+  bubble.hidden = true;
+}
+function revealTerm(node) {
+  dismissTerm();
+  if (!node.getClientRects().length) return;
+  hideTip();
+  const [zh,en,description,translation] = termHelp[node.dataset.term];
+  bubble.firstElementChild.textContent = ui(zh,en);
+  $('termDefinition').textContent = ui(description,translation);
+  anchorTerm = node;
+  node.setAttribute('aria-describedby','termDefinition');
+  const box = node.getBoundingClientRect();
+  const center = box.left + box.width / 2;
+  const width = document.documentElement.clientWidth;
+  const height = document.documentElement.clientHeight;
+  bubble.hidden = false;
+  const left = Math.max(10, Math.min(center - bubble.offsetWidth/2, width - bubble.offsetWidth - 10));
+  const above = box.top > bubble.offsetHeight + 20 || box.top > height - box.bottom;
+  const top = above ? box.top - bubble.offsetHeight - 10 : box.bottom + 10;
+  bubble.style.left = left + 'px';
+  bubble.style.top = Math.max(8,Math.min(top, height - bubble.offsetHeight - 8)) + 'px';
+  bubble.classList.toggle('above',above);
+  bubble.style.setProperty('--pointer',Math.max(17,Math.min(center-left,bubble.offsetWidth-17)) + 'px');
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType === 'touch') return;
+  if (bubble.contains(e.target)) return clearTimeout(termTimer);
+  const node = e.target.closest('[data-term]');
+  if (!node || node.contains(e.relatedTarget)) return;
+  clearTimeout(termTimer);
+  if (node !== anchorTerm) {
+    dismissTerm();
+    termTimer = setTimeout(() => revealTerm(node), 200);
+  }
+});
+document.addEventListener('pointerout', e => {
+  if (e.pointerType === 'touch') return;
+  const node = e.target.closest('[data-term], #termTip');
+  if (!node || node.contains(e.relatedTarget)) return;
+  clearTimeout(termTimer);
+  termTimer = setTimeout(dismissTerm, 180);
+});
+document.addEventListener('focusin', e => {
+  if (e.target.matches('[data-term]:focus-visible')) revealTerm(e.target);
+});
+document.addEventListener('focusout', e => {
+  if (anchorTerm === e.target) dismissTerm();
+});
+document.addEventListener('click', e => {
+  if (bubble.contains(e.target)) return;
+  const node = e.target.closest('.term');
+  if (!node || node === tappedTerm) return dismissTerm();
+  revealTerm(node);
+  tappedTerm = node;
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') dismissTerm(); });
+window.addEventListener('resize',dismissTerm);
+window.addEventListener('scroll',e => {
+  if (e.target === bubble) return;
+  // Tabbing to a term below the fold scrolls the page after focusin.
+  if (anchorTerm?.matches(':focus-visible')) {
+    const rect = anchorTerm.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= innerHeight) return revealTerm(anchorTerm);
+  }
+  dismissTerm();
+},true);
+window.addEventListener('blur',dismissTerm);
+
+function openGuide() {
+  const glossary = $('glossary');
+  const list = glossary.querySelector('dl');
+  const keys = new Set(['dsh','codex','claude']);
+  for (const node of document.querySelectorAll('[data-term]')) {
+    if (node.getClientRects().length) keys.add(node.dataset.term);
+  }
+  if (!view.activity) {
+    for (const key of ['history','changed','first','noWindow','range','seq','segment','comparison','gap','order','paths'])
+      keys.add(key);
+  }
+  list.replaceChildren();
+  for (const key of keys) {
+    const [zh,en,description,translation] = termHelp[key];
+    list.append(el('dt','',ui(zh,en)),el('dd','',ui(description,translation)));
+  }
+  glossary.open = false;
+  $('manual').showModal();
+  $('manual').scrollTop = 0;
 }
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -48,6 +154,8 @@ function failed(message) {
 
 function display(data, kind) {
   const next = buildView(data);
+  dismissTerm();
+  showHistory = false;
   report = data;
   view = next;
   source = kind;
@@ -77,6 +185,8 @@ function drawSummary() {
   const data = report;
   const { reads, compactions, totals } = data;
   $('source').textContent = ui(sourceLabels[source],englishSources[source]);
+  $('source').dataset.term = source === 'sample' ? data.format || 'dsh' : source;
+  $('demoSelect').dataset.term = data.format || 'dsh';
   const format = data.format === 'codex' ? 'Codex' : data.format === 'claude' ? 'Claude Code' : 'DSH';
   document.title = ui('洄读 · ' + format + ' 会话体检',format + ' Session Report');
   $('reportCommand').textContent = view.activity ? 'node session-report.mjs session.jsonl --json' :
@@ -84,13 +194,11 @@ function drawSummary() {
   if (view.activity) return drawActivity();
   $('activityBars').replaceChildren();
   $('stats').replaceChildren();
-  for (const [label,n] of [[ui('成功读取','Reads'),reads.ok], [ui('文件','Files'),totals.files],
-    [ui('成功压缩','Compactions'),compactions.completed], [ui('同文重读','Identical rereads'),totals.same],
-    [ui('同文跨压缩','Identical across compactions'),totals.afterCompaction]]) {
-    const item = el('span','metric',label + ' ');
-    item.append(el('b','',fmt(n)));
-    $('stats').append(item);
-  }
+  metric('reads',ui('成功读取','Reads'),reads.ok);
+  metric('files',ui('文件','Files'),totals.files);
+  metric('completed',ui('成功压缩','Compactions'),compactions.completed);
+  metric('same',ui('同文重读','Identical rereads'),totals.same);
+  metric('afterCompaction',ui('同文跨压缩','Identical across compactions'),totals.afterCompaction);
   $('more').textContent = english ?
     'Read requests ' + fmt(data.requests.read) + ' (' + fmt(reads.ok) + ' successful, ' + reads.failed +
     ' failed, ' + reads.skipped + ' skipped, ' + reads.unknown + ' unknown). Content searches ' + data.requests.grep +
@@ -119,6 +227,7 @@ function updateHints() {
     'Height shows identical rereads crossing each compaction.');
 }
 function showTip(button,b) {
+  dismissTerm();
   const box = button.getBoundingClientRect();
   const tip = $('tip');
   tip.textContent = ui('第 ' + b.index + ' 次压缩 · ' + b.crossingCount + ' 对重读，其中 ' + b.direct.length + ' 对仅跨一次',
@@ -196,6 +305,10 @@ function select(index, fromChart, keepPage = false) {
   if (!keepPage) page = 0;
   drawDetails();
 }
+function lineRange(range) {
+  const [first,last] = range.split('-');
+  return first === last ? first : first + '–' + last;
+}
 function row(m, changed) {
   const item = el('div','item');
   const toggle = el('button','grid result');
@@ -220,7 +333,7 @@ function row(m, changed) {
     filename.append(el('small','shortpath',path));
   }
   const [first, last] = m.range.split('-');
-  const lines = first === last ? first : first + '–' + last;
+  const lines = lineRange(m.range);
   const range = el('code','range','L' + lines);
   const pair = el('span','pair');
   const line = el('span','connection');
@@ -268,18 +381,69 @@ function row(m, changed) {
   return item;
 }
 
+function drawHistory(file) {
+  const reads = view.history?.get(file.id);
+  const list = $('rows');
+  $('readOrder').hidden = document.querySelector('.headings').hidden = true;
+  if (!reads) {
+    document.querySelector('.find').hidden = true;
+    $('found').textContent = ui('明细未知','Details unavailable');
+    const empty = el('div','empty');
+    empty.append(el('strong','',ui('旧报告没有逐次读取记录','This older report lacks individual reads')),
+      el('span','',ui('重新打开原日志，可逐条核对这 ' + fmt(file.reads) + ' 次成功读取。',
+        'Open the original log to check all ' + fmt(file.reads) + ' successful reads.')));
+    list.replaceChildren(empty);
+    pagination(0);
+    return;
+  }
+  const head = $('historyHead');
+  head.hidden = false;
+  head.replaceChildren(term('seq',ui('事件序号','Event')),term('range',ui('行号','Lines')),
+    term('segment',ui('段号','Segment')),term('comparison',ui('对比结果','Comparison')));
+  const search = $('query').value.trim().toLowerCase().replaceAll('–','-');
+  const filtered = search ? reads.filter(m => matchesRead(m,search)) : reads;
+  const n = filtered.length;
+  $('found').textContent = ui(fmt(n) + ' 次读取',fmt(n) + (n === 1 ? ' read' : ' reads'));
+  list.replaceChildren();
+  const labels = {first:ui('首次可比','First'),same:ui('同文重读','Identical'),
+    changed:ui('同行已变','Changed'),unknown:ui('缺可比行段','No range')};
+  for (const m of filtered.slice(page*perPage,(page+1)*perPage)) {
+    const item = el('div','historyGrid historyRow');
+    const result = el('span','readResult');
+    result.append(term(m.kind === 'unknown' ? 'noWindow' : m.kind,labels[m.kind],'outcome ' + m.kind));
+    if (m.previousResultSeq !== undefined) {
+      result.append(el('span','prior',ui('上次 #','Prior #') + m.previousResultSeq));
+    }
+    item.append(el('code','','#' + m.resultSeq),el('code','',m.range ? 'L' + lineRange(m.range) : '—'),
+      el('span','',String(m.segment)),result);
+    list.append(item);
+  }
+  if (!n) {
+    const empty = el('div','empty');
+    const clear = el('button','link',ui('清除搜索','Clear search'));
+    clear.onclick = () => { $('query').value = ''; page = 0; drawDetails(); };
+    empty.append(el('strong','',ui('没有匹配的行号或事件','No matching lines or events')),clear);
+    list.append(empty);
+  }
+  pagination(n);
+}
+
 function drawDetails() {
+  dismissTerm();
   updateView();
   if (isRanking()) return drawRanking();
   const b = view.boundaries[selected-1];
   const whole = mode === 'session' || !!focusedFile;
   const counts = focusedFile || report.totals;
-  const changed = whole && showChanges;
+  const changed = whole && showChanges && !showHistory;
   const changes = focusedFile ? view.changes?.filter(m => m.id === focusedFile.id) : view.changes;
-  $('comparison').hidden = !whole || !counts.changed;
+  $('comparison').hidden = !focusedFile && (!whole || !counts.changed);
+  $('historyKind').hidden = !focusedFile;
+  $('historyKind').textContent = focusedFile ? ui('全部读取 ','All reads ') + fmt(counts.reads) : '';
+  $('historyKind').setAttribute('aria-pressed',String(showHistory));
   $('sameKind').textContent = ui('同文重读 ','Identical ') + fmt(counts.same);
   $('changedKind').textContent = ui('同行已变 ','Changed ') + fmt(counts.changed);
-  $('sameKind').setAttribute('aria-pressed',String(!changed));
+  $('sameKind').setAttribute('aria-pressed',String(!changed && !showHistory));
   $('changedKind').setAttribute('aria-pressed',String(changed));
   $('compareTitle').textContent = changed ? ui('相同行段，文字已变','Changed text for the same lines') :
     whole ? ui('全部同文重读','All identical rereads') :
@@ -289,12 +453,13 @@ function drawDetails() {
   if (focusedFile) {
     const path = ($('paths').checked || source === 'sample') && focusedFile.path;
     $('compareTitle').textContent = focusedFile.id + (path ? ' · ' + path : '') +
-      (changed ? ui(' · 同行已变',' · Changed text') : ui(' · 同文重读',' · Identical rereads'));
+      (showHistory ? ui(' · 全部读取',' · All reads') : changed ? ui(' · 同行已变',' · Changed text') : ui(' · 同文重读',' · Identical rereads'));
     $('rankNote').hidden = false;
     $('rankNote').classList.remove('partial');
-    $('rankNote').textContent = fileSummary(focusedFile,changes);
+    $('rankNote').replaceChildren(fileSummary(focusedFile,changes));
   }
   document.querySelector('.change').hidden = whole;
+  if (showHistory) return drawHistory(focusedFile);
   $('boundaryLabel').textContent = changed ? ui('文字不同','Changed') :
     whole ? ui('重读','Reread') : ui('压缩 ','Compaction ') + pad(selected);
   for (const t of tabs) {
@@ -303,7 +468,7 @@ function drawDetails() {
   }
   const order = $('readOrder');
   const list = $('rows');
-  if (changed && !changes) {
+  if (changed && counts.changed && !changes) {
     // Older reports counted changes without storing the corresponding events.
     order.hidden = document.querySelector('.find').hidden = true;
     order.value = '0';
@@ -316,20 +481,20 @@ function drawDetails() {
     pagination(0);
     return;
   }
-  const eligible = changed ? changes : focusedFile ? view.pairs.filter(m => m.id === focusedFile.id) : view.pairs;
+  const eligible = changed ? (changes ?? []) : focusedFile ? view.pairs.filter(m => m.id === focusedFile.id) : view.pairs;
   const subset = whole ? eligible : mode === 'all' ? b.crossing : b.direct;
   order.hidden = !eligible.some(m => m.compactions) || eligible.some(m => m.compactions && !m.readAfterCompaction);
   if (order.hidden) order.value = '0';
   const limit = Number(order.value);
   const ordered = limit ? subset.filter(m => m.readAfterCompaction && m.readAfterCompaction <= limit) : subset;
-  const search = $('query').value.trim().toLowerCase().replace(/^l(?=\d)/,'').replaceAll('–','-');
+  const search = $('query').value.trim().toLowerCase().replaceAll('–','-');
   const exactId = /^f[1-9]\d*$/.test(search);
   const filtered = search ? ordered.filter(m => {
     if (exactId) return m.id.toLowerCase() === search;
+    if (/^(?:#\d+|l\d+(?:-\d+)?)$/.test(search)) return matchesRead(m,search,true);
     const path = view.files.get(m.id)?.path;
     const visible = $('paths').checked || source === 'sample' ? path : '';
-    return [m.id,m.range,visible ?? '','#'+m.previousResultSeq,'#'+m.resultSeq]
-      .some(x=>x.toLowerCase().includes(search));
+    return matchesRead(m,search,true) || m.id.toLowerCase().includes(search) || visible?.toLowerCase().includes(search);
   }) : ordered;
   const n = filtered.length;
   $('found').textContent = changed ? ui(fmt(n) + ' 次变化',fmt(n) + (n === 1 ? ' change' : ' changes')) : pairCount(n);
@@ -338,6 +503,7 @@ function drawDetails() {
     const empty = el('div','empty');
     empty.append(el('strong','',limit && !ordered.length ? ui('这个范围没有符合读取顺序的记录','No results match this position in this view') :
       search ? ui('没有匹配的文件、行号或事件','No matching files, lines or events') :
+      changed ? ui('未发现同行变化','No changed results found') :
       whole ? ui('未发现同文重读','No identical rereads found') : ui('这个范围内没有同文重读','No identical rereads in this view')));
     const other = !whole && mode === 'adjacent' && b.crossingCount;
     if (limit && !ordered.length) {
@@ -354,6 +520,10 @@ function drawDetails() {
         drawDetails();
       };
       empty.append(act);
+    } else if (changed && focusedFile) {
+      const inspect = el('button','link',ui('查看全部读取','View all reads'));
+      inspect.onclick = () => $('historyKind').click();
+      empty.append(inspect);
     } else if (counts.changed) {
       const inspect = el('button','link',ui('查看同行已变 · ','View changed results · ') + fmt(counts.changed));
       inspect.onclick = () => $('changedKind').click();
@@ -442,15 +612,16 @@ $('fileTab').onclick = () => focusedFile ? backToRanking() : switchView('ranking
 $('returnRank').onclick = backToRanking;
 $('order').onchange = e => { rankOrder = e.target.value; page=0; drawDetails(); };
 $('readOrder').onchange = () => { page=0; drawDetails(); };
-for (const button of [$('sameKind'),$('changedKind')]) button.onclick = () => {
+for (const button of [$('historyKind'),$('sameKind'),$('changedKind')]) button.onclick = () => {
   if (button.getAttribute('aria-pressed') === 'true') return;
+  showHistory = button === $('historyKind');
   showChanges = button === $('changedKind');
   page = 0;
   drawDetails();
 };
 $('back').onclick = () => select(selected-1,true);
 $('forward').onclick = () => select(selected+1,true);
-$('guide').onclick = () => $('manual').showModal();
+$('guide').onclick = openGuide;
 $('closeManual').onclick = () => $('manual').close();
 $('openFile').onclick = () => $('upload').click();
 $('upload').onchange = e => { const file=e.target.files[0]; e.target.value=''; load(file); };

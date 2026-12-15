@@ -65,9 +65,39 @@ test('same file, distinct ranges, overlapping windows, changed text and matching
   const r = await analyze(s.rows);
   assert.deepEqual(r.compactions, { started: 3, completed: 1, failed: 1, unfinished: 1, summaries: 1 });
   assert.deepEqual(r.totals, { files: 1, multipleReads: 1, same: 3, afterCompaction: 1, changed: 1 });
-  assert.ok(!Object.hasOwn(r, 'changes') && !Object.hasOwn(r, 'repeats'));
+  for (const key of ['changes', 'repeats', 'readHistory']) assert.ok(!Object.hasOwn(r, key));
   assert.equal(r.files[0].reads, 7);
   assert.doesNotMatch(JSON.stringify(r), /PRIVATE/);
+});
+
+test('detailed history covers only successful known files in result order, independent of ranking and paths', async () => {
+  const s = session();
+  const pending = s.start();
+  s.finish(s.start(), window(), true);
+  s.finish(s.start(), window(), true, 'TOOL_NOT_STARTED');
+  s.finish(s.start(), window(), true, 'TOOL_OUTCOME_UNKNOWN');
+  s.read();
+  const first = s.read(window(7, 'PRIVATE', '/other'));
+  const other = s.finish(pending, window(10));
+  s.finish(pending, window(10), false, undefined, 'replace');
+  const incomplete = s.read({ path: '/other', lines: [] });
+  const unsafe = s.read(window(Number.MAX_SAFE_INTEGER));
+  const again = s.read(window(7, 'PRIVATE', '/other'));
+  s.start();
+  const report = await analyze(s.rows, { repeats: true, top: 0 });
+  assert.deepEqual(report.files, []);
+  assert.deepEqual(report.readHistory, [
+    { id: 'F1', resultSeq: first, range: '7-8' },
+    { id: 'F2', resultSeq: other, range: '10-11' },
+    { id: 'F1', resultSeq: incomplete, range: null },
+    { id: 'F2', resultSeq: unsafe, range: null },
+    { id: 'F1', resultSeq: again, range: '7-8' },
+  ]);
+  assert.equal(report.repeats[0].previousResultSeq, first);
+  assert.equal(report.readHistory.length, report.reads.ok - report.reads.noPath);
+  assert.equal(report.reads.noWindow, 2);
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE|\/other|[a-f0-9]{64}/);
+  assert.deepEqual((await analyze(s.rows, { repeats: true, paths: true })).readHistory, report.readHistory);
 });
 
 test('changes and identical rereads follow the last successful result for the same path and range', async () => {
@@ -127,6 +157,8 @@ test('read order counts all successful files and nested results, excluding skipp
   s.read(window());
   const r = await analyze(s.rows, { repeats: true });
   assert.equal(r.segments[1].reads, 3);
+  assert.deepEqual(r.readHistory.map(row => [row.id, row.range]),
+    [['F1', '1-2'], ['F2', null], ['F2', '5-6'], ['F1', '1-2']]);
   assert.equal(r.repeats.length, 1);
   assert.deepEqual(r.changes, []);
   assert.equal(r.repeats[0].readAfterCompaction, 3);

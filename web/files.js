@@ -8,12 +8,13 @@ const dshColumns = () => [
 
 function fileSummary(file, changes) {
   const across = n => ui('（跨压缩 ' + fmt(n) + '）', ' (' + fmt(n) + ' across compactions)');
-  const parts = [ui('成功读取 ','Reads ') + fmt(file.reads),
-    ui('同文重读 ','Identical ') + fmt(file.same) + (file.same ? across(file.afterCompaction) : ''),
-    ui('同行已变 ','Changed ') + fmt(file.changed) +
-      (file.changed && changes ? across(changes.filter(m => m.compactions).length) : '')];
-  if (file.noWindow) parts.push(ui('缺可比行段 ','No comparable range ') + fmt(file.noWindow));
-  return parts.join('  ·  ');
+  const summary = document.createDocumentFragment();
+  summary.append(term('reads',ui('成功读取','Reads')), ' ' + fmt(file.reads), '  ·  ',
+    term('same',ui('同文重读','Identical')), ' ' + fmt(file.same) + (file.same ? across(file.afterCompaction) : ''), '  ·  ',
+    term('changed',ui('同行已变','Changed')), ' ' + fmt(file.changed) +
+      (file.changed && changes ? across(changes.filter(m => m.compactions).length) : ''));
+  if (file.noWindow) summary.append('  ·  ',term('noWindow',ui('缺可比行段','No comparable range')), ' ' + fmt(file.noWindow));
+  return summary;
 }
 
 function drawCallSummary(r, total) {
@@ -22,16 +23,16 @@ function drawCallSummary(r, total) {
   included.replaceChildren();
   excluded.replaceChildren();
   if (!r) return;
-  function value(label, n) {
-    const part = el('span','',label + ' ');
-    part.append(el('b','',fmt(n)));
+  function value(key, n) {
+    const part = el('span');
+    part.append(term(key), ' ', el('b','',fmt(n)));
     return part;
   }
-  included.append(value(ui('操作记录','Recorded'),r.recorded), '+',
-    value(ui('补计调用','Added calls'),r.added), '=', value(ui('活动合计','Total'),total));
-  excluded.append(el('strong','',ui('未另计','Not added')),
-    value(ui('同号已计','Matched'),r.matched),value(ui('外层调度','Wrappers'),r.wrappers),
-    value(ui('无法核对','Unresolved'),r.unresolved),value(ui('缺结束记录','No end record'),r.pending));
+  included.append(value('recorded',r.recorded), '+', value('added',r.added), '=', value('total',total));
+  const heading = el('strong');
+  heading.append(term('excluded',ui('未另计','Not added')));
+  excluded.append(heading, value('matched',r.matched),value('wrappers',r.wrappers),
+    value('unresolved',r.unresolved),value('pending',r.pending));
 }
 
 function drawActivity() {
@@ -42,13 +43,12 @@ function drawActivity() {
   const counts = report.groups.reduce((n,g) => n+g.count,0);
   $('title').textContent = product + ui(' · 会话活动',' · Session activity');
   $('stats').replaceChildren();
-  for (const [label,n] of [[ui('日志记录','Records'),report.events], [basis,counts],
-    [ui('压缩标记','Compaction markers'),report.compactions],[ui('可识别路径','Identified paths'),report.fileCount]]) {
-    const metric = el('span','metric',label + ' ');
-    metric.append(el('b','',fmt(n)));
-    $('stats').append(metric);
-  }
-  $('activityTitle').textContent = basis + ui(' · 实验性支持',' · Experimental');
+  const key = !isCodex ? 'claudeCalls' : report.reconciliation ? 'activity' : report.basis === 'items' ? 'recorded' : 'calls';
+  metric('records',ui('日志记录','Records'),report.events);
+  metric(key,basis,counts);
+  metric('markers',ui('压缩标记','Compaction markers'),report.compactions);
+  metric('identified',ui('可识别路径','Identified paths'),report.fileCount);
+  $('activityTitle').replaceChildren(term(key,basis),' · ',term('experimental'));
   drawCallSummary(report.reconciliation,counts);
   const names = {
     read:isCodex ? ui('读取线索','Read hints') : ui('读取请求','Read calls'),
@@ -62,7 +62,8 @@ function drawActivity() {
     const group = el('div','activityGroup');
     const bar = el('span','meter');
     bar.style.setProperty('--share',100*g.count/Math.max(1,groups[0].count)+'%');
-    group.append(el('span','',names[g.kind]),bar,el('b','',fmt(g.count)));
+    const helpKey = g.kind === 'read' ? (isCodex ? 'readHint' : 'readRequest') : g.kind;
+    group.append(term(helpKey,names[g.kind]),bar,el('b','',fmt(g.count)));
     chart.append(group);
   }
   if (!groups.length) chart.append(el('span','',ui('未识别到工具活动。','No tool activity identified.')));
@@ -106,6 +107,7 @@ function updateView() {
   document.querySelector('.find').hidden = false;
   if (ranking) $('readOrder').hidden = true;
   $('rankHead').hidden = !ranking;
+  $('historyHead').hidden = true;
   $('rankNote').hidden = true;
   document.querySelector('.headings').hidden = ranking;
   document.querySelector('.tabs').hidden = ranking || detail || !selected;
@@ -121,6 +123,7 @@ function switchView(next) {
   section = next;
   page = 0;
   focusedFile = null;
+  showHistory = false;
   showChanges = !view.activity && !report.totals.same && !!report.totals.changed;
   $('readOrder').value = '0';
   $('query').value = '';
@@ -132,6 +135,7 @@ function drillInto(file) {
   savedRanking = {page, query:$('query').value};
   section = 'file';
   focusedFile = file;
+  showHistory = !file.same && !file.changed;
   showChanges = !!file.changed && (!file.same || rankOrder === 'changed');
   $('readOrder').value = '0';
   page = 0;
@@ -145,6 +149,7 @@ function backToRanking() {
   const id = focusedFile.id;
   section = 'ranking';
   focusedFile = null;
+  showHistory = false;
   page = savedRanking.page;
   $('query').value = savedRanking.query;
   drawDetails();
@@ -169,19 +174,20 @@ function drawRanking() {
     return opt;
   }));
   $('order').value = rankOrder;
+  if (!activity) $('order').dataset.term = rankOrder;
   $('rankNote').hidden = false;
   $('rankNote').classList.toggle('partial',partial);
   $('rankNote').textContent = partial ? ui(
     '报告仅列出 ' + report.files.length + ' / ' + total + ' 个文件，搜索和排序仅作用于已列文件。打开原日志查看全部。',
     'Only ' + report.files.length + ' of ' + total + ' files are listed. Search and sort cover this subset. Open the original log for all files.') :
     activity ? ui('按日志中的路径分组。','Grouped by the recorded path.') :
-      ui('整份会话 · 点击文件查看重读明细。同行已变指相同行段返回了不同文字。',
-        'Full session · Choose a file to inspect rereads. Changed means different text for the same lines.');
+      ui('整份会话 · 点文件查看全部读取、同文重读和同行已变。同行已变指相同行段返回了不同文字。',
+        'Full session · Select a file for all reads, identical rereads and changes. Changed means different text for the same lines.');
   $('found').textContent = ui(fmt(ranking.length) + ' 个文件',fmt(ranking.length) + (ranking.length===1 ? ' file' : ' files'));
   const header = $('rankHead');
   header.classList.toggle('activityRank',activity);
-  header.replaceChildren(el('span','',ui('文件','File')),...cols.map(([key,label]) =>
-    el('span',key===rankOrder ? 'chosen' : '',label + (key===rankOrder ? ' ↓' : ''))));
+  header.replaceChildren(term(activity ? 'identified' : 'files',ui('文件','File')),...cols.map(([key,label]) =>
+    term(activity ? (codex ? 'readHint' : 'readRequest') : key,label + (key===rankOrder ? ' ↓' : ''),key===rankOrder ? 'chosen' : '')));
   const list = $('rows');
   list.replaceChildren();
   const max = ranking[0]?.[rankOrder] || 1;

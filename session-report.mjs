@@ -17,6 +17,8 @@ const help = (en ? [
   '--top N limits the file table. Use 0 to hide it. --segments compares segments between compactions.',
   '--repeats lists identical and changed results separately, with lines and event numbers for reads and compactions.',
   '--json exports activity reports directly. DSH reports include segments and need --repeats for the viewer.',
+  'DSH --json --repeats includes readHistory for every successful read with a known path, even with --top 0.',
+  'Review file IDs, line ranges and event numbers before sharing.',
 ] : [
   '洄读 · 会话体检 · 开发版',
   'node session-report.mjs <日志文件> [--lang en|zh] [--top 20] [--segments] [--repeats] [--paths] [--json]',
@@ -27,6 +29,8 @@ const help = (en ? [
   '默认用编号代替路径，--paths 显示原始路径，仅供本机查看。',
   '--top N 控制榜单行数，0 隐藏榜单。--json 导出活动报告。DSH 报告含分段数据，导入页面时还需 --repeats。',
   '--repeats 分列同文重读和同行已变的行号、两次结果和中间成功压缩的事件序号。',
+  'DSH 用 --json --repeats 时，readHistory 保留所有有路径的成功读取，即使指定 --top 0。',
+  '分享前请复核文件编号、行号和事件序号。',
 ]).join('\n');
 
 // Translate only known diagnostics. Never echo untrusted filenames or log excerpts.

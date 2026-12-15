@@ -61,6 +61,10 @@ test('Worker separates changed lines from identical rereads without exposing eit
   rows.at(-1).data.meta.lines[0].text = 'SECRET';
   const { report } = await startWorker().fromFile(zip(rows.map(row => JSON.stringify(row)).join('\n')));
   assert.deepEqual(report.repeats, []);
+  assert.deepEqual(report.readHistory, [
+    { id:'F1', resultSeq:1, range:'1-1' }, { id:'F1', resultSeq:3, range:'2-2' },
+    { id:'F1', resultSeq:8, range:'1-1' },
+  ]);
   assert.deepEqual(report.changes, [{ id: 'F1', range: '1-1', previousResultSeq: 1, resultSeq: 8,
     compactions: 1, firstEndSeq: 6, lastEndSeq: 6, readAfterCompaction: 1 }]);
   assert.doesNotMatch(JSON.stringify(report), /合成数据|SECRET/);

@@ -18,6 +18,26 @@ test('the English dictionary covers every Chinese template label except the bran
   for (const label of labels) assert.match(dict.get(label), /[A-Za-z]/);
 });
 
+test('viewer terms have bilingual names and explanations for each report format', () => {
+  const terms = runInNewContext(code + '\ntermHelp');
+  const expected = [...Array.from(html.matchAll(/data-term="([^"]+)"/g), m => m[1]),
+    'dsh','codex','claude','log','report','snapshot','reads','completed','same','changed','first',
+    'afterCompaction','noWindow','segment','comparison','records','identified','markers','readHint',
+    'readRequest','activity','experimental','calls','claudeCalls','recorded','added','total','excluded','matched',
+    'wrappers','unresolved','pending','command','mcp','agent','edit','other','search'];
+  for (const key of expected) {
+    assert.ok(Object.hasOwn(terms,key),key);
+    const [zh,en,definition,translation] = terms[key];
+    assert.ok(zh && en);
+    assert.match(definition,/\p{Script=Han}/u);
+    assert.match(translation,/[A-Za-z]/);
+    assert.doesNotMatch(en + translation,/\p{Script=Han}/u);
+  }
+  assert.match(terms.readHint[2],/无法确认/);
+  assert.match(terms.readRequest[2],/无法确认/);
+  assert.match(terms.same[2],/不能证明/);
+});
+
 test('switching language twice restores the template and ignores later user data', () => {
   const text = value => ({ nodeValue:value, parentElement:{closest:() => false} });
   const nodes = [text('打开日志')], placeholder = text('搜索文件或行号');

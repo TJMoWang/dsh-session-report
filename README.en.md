@@ -10,7 +10,9 @@ Preview 2 adds file rankings for DeepSeek Harness v4 and experimental activity r
 
 ## Try the viewer
 
-**Development build** — Rebuild the viewer from this source to filter DSH rereads by position after compaction, inspect pairs with changed text and reconcile Codex actions with tool calls. The Preview 2 download above predates these features.
+**Development build** — Rebuild the viewer from this source to look up terms, inspect every read of a DSH file, filter rereads by position after compaction, compare changed results and reconcile Codex actions with tool calls. The Preview 2 download above predates these features.
+
+Hover over a term with a dashed underline, focus it with Tab or tap it to learn what it means and how to use it. Press Esc to dismiss the explanation. Buttons keep their usual actions. You can also look up terms in **How to read this report**.
 
 Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and select **English**. Try it offline without an account or your own logs. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
@@ -26,8 +28,11 @@ Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and selec
 
 In the development build, select `src/store.ts` and **First after compaction** to see `#136` and `#318`. Clear the filter and expand `#24` to see a third read after compaction. Select **Changed** to find lines 219–227 at `#13` and `#15`.
 
-Open `test/store.ts` to see events `#367` and `#369` for lines 22–46. The text changed, so the identical reread count stays at zero. Choose **Full session** on the **Compaction timeline** to switch between 93 identical pairs and 6 changed results across all files. The bars count only identical pairs.
+Open `test/store.ts` and choose **All reads** to see `#179`, `#367`, `#369` and `#576` in return order. Search for `L30` to find both reads covering line 30 or `#369` to locate the changed result. The text changed for those lines, so the identical reread count stays at zero.
 
+**All reads** shows the event number, line range and segment for each successful read of the selected file. The first comparable read of each exact range sets a baseline. Later reads of that range can return identical or changed text. Reads without a comparable range still count. Reopen the original log if an older report lacks this history.
+
+Choose **Full session** on the **Compaction timeline** to switch between 93 identical pairs and 6 changed results across all files. The bars count only identical pairs.
 
 </details>
 
@@ -53,7 +58,7 @@ Both activity reports show tool activity and compaction markers. Other commands 
 
 Select **Open log** or drop one complete `.jsonl`, `.jsonl.zstd`, or `.zst` file onto the page. You can also reopen a `.json` file created with **Export report**. **Back to demo** clears the current report.
 
-- **Paths and sharing** — Real files appear as IDs by default. **Show paths** applies only to the current file. Browser exports omit paths and text even when paths are visible. Review the remaining counts, file IDs, and any DSH line ranges and event numbers before sharing. To recover paths, reopen the original log.
+- **Paths and sharing** — Real files appear as IDs by default. **Show paths** applies only to the current file. Browser exports omit paths and text even when paths are visible. Review counts, file IDs and DSH read history before sharing. Line ranges and event numbers can reveal the order of reads. To recover paths, reopen the original log.
 - **Input limits** — Choose a finished log. The viewer uses a cancellable background worker. It streams plain text in chunks and loads compressed input into memory before decoding each frame. If WebAssembly is unavailable or a frame exceeds 256 MiB, use plain JSONL or the CLI. The tools leave the log untouched and never write a decompressed copy to disk.
 - **Standalone snapshot** — Run this command in the source directory to embed a report without paths or original text in a self-contained viewer. Choose a new output filename to avoid overwriting an existing file.
 
@@ -76,7 +81,7 @@ The small DSH fixture `example.jsonl` reads line 1, then line 2, then line 1 aga
 | Option | Effect |
 | --- | --- |
 | `--lang en` | English output. The default is Chinese (`--lang zh`). JSON fields stay the same. |
-| `--top N` | CLI reports list the top 20 files by default. Use 0 to hide the table. Totals and reread details stay complete. Imported rankings include only files in the report. |
+| `--top N` | CLI reports list the top 20 files by default. Use 0 to hide the table. Totals and DSH details stay complete. Only listed files can be selected in an imported ranking. Open the original log for a full ranking. |
 | `--paths` | Include actual paths in text or JSON output. Keep this output private. |
 | `--json` | Print structured data. For viewer import, use `--json` for Codex or Claude Code and `--json --repeats` for DSH. |
 | `--segments` | DSH only. Show counts by segment. DSH JSON always includes segments. |
@@ -84,7 +89,9 @@ The small DSH fixture `example.jsonl` reads line 1, then line 2, then line 1 aga
 
 ## How DSH counts rereads
 
-In the development build, `--json --repeats` lists identical results in `repeats` and changed results in `changes`. Both lists omit text and digests. A change indicates a difference between results. It cannot identify who edited the file or when. Older reports retain their counts. Reopen the original log to recover missing event numbers or read positions. Use the new viewer for JSON with these fields.
+In the development build, `--json --repeats` includes `readHistory` for all successful reads with known paths, in return order, even for files outside the ranking. Each entry contains only the file ID (`id`), result event number (`resultSeq`) and line range (`range`, or `null` if unavailable for comparison). Successful reads without paths count toward the total but cannot be assigned to a file. Use the new viewer for JSON with these fields.
+
+The report lists identical results in `repeats` and changed results in `changes`. Both lists omit text and digests. A change indicates a difference between results. It cannot identify who edited the file or when. Older reports retain their counts. Reopen the original log to recover missing event numbers or read positions.
 
 In both lists, pairs spanning a completed compaction include `readAfterCompaction`. Count successful results across all files starting at 1 after the last successful compaction between the reads. Results without paths or line numbers count. Searches, failures and unknown outcomes do not. Filtering only changes the list, leaving exported reports intact. Same-segment pairs omit this field.
 

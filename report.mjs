@@ -5,7 +5,7 @@ function windowKey(meta) {
   const lines = meta?.lines;
   if (!Array.isArray(lines) || lines.length === 0) return;
   const start = lines[0]?.number;
-  if (!Number.isSafeInteger(start) || start < 1) return;
+  if (!Number.isSafeInteger(start) || start < 1 || !Number.isSafeInteger(start + (lines.length - 1))) return;
   const hash = createHash('sha256');
   for (const [i, line] of lines.entries()) {
     if (line?.number !== start + i || typeof line.text !== 'string') return;
@@ -33,7 +33,7 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
   const compacting = new Set();
   const files = new Map();
   const segments = [newSegment(0, 0)];
-  const matches = [], changes = [];
+  const matches = [], changes = [], readHistory = [];
   let seeded, count = 0;
 
   function start(key, data) {
@@ -69,6 +69,7 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
     const file = files.get(path);
     file.reads++;
     const current = windowKey(data.meta);
+    if (repeats) readHistory.push({ id: file.id, resultSeq: seq, range: current?.range ?? null });
     if (!current) { file.noWindow++; reads.noWindow++; return; }
     const prior = file.last.get(current.range);
     if (prior) {
@@ -152,5 +153,5 @@ export async function analyze(events, { paths = false, top = 20, repeats = false
     same: sum('same'), afterCompaction: sum('afterCompaction'), changed: sum('changed') };
   list.sort((a, b) => b.reads - a.reads || b.same - a.same);
   return { events: count, seeded, requests, reads, compactions, totals, segments,
-    files: list.slice(0, top), ...(repeats ? { repeats: matches, changes } : {}) };
+    files: list.slice(0, top), ...(repeats ? { repeats: matches, changes, readHistory } : {}) };
 }

@@ -45,6 +45,12 @@ test('the walkthrough uses measured data from the bundled synthetic session', as
   assert.equal(store.find(m => m.resultSeq === 24).readAfterCompaction,3);
   assert.deepEqual(Array.from(store.filter(m => m.readAfterCompaction === 1),m => m.resultSeq),[136,318]);
   assert.equal(model.files.get('F30').changed,1);
+  assert.deepEqual(Array.from(model.history.get('F30'), m =>
+    [m.resultSeq, m.range, m.segment, m.kind, m.previousResultSeq]), [
+    [179,'11-18',6,'first',undefined], [367,'22-46',12,'first',undefined],
+    [369,'22-46',12,'changed',367], [576,'50-72',19,'first',undefined],
+  ]);
+  assert.equal(model.history.get('F3').length,25);
   assert.equal(model.pairs.length,93);
   assert.equal(model.changes.length,6);
   assert.deepEqual(Array.from(model.changes.filter(m => ['F3','F30'].includes(m.id)),
@@ -69,7 +75,10 @@ test('a self-contained snapshot is anonymous, valid and never overwrites an exis
   const scripts = Array.from(html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g),m=>m[1]);
   assert.equal(scripts.length,4);
   assert.equal(view(JSON.parse(scripts[0])).boundaries.length,23);
-  assert.equal(view(JSON.parse(scripts[1])).pairs.length,1);
+  const snapshot = JSON.parse(scripts[1]);
+  assert.equal(view(snapshot).pairs.length,1);
+  assert.equal(snapshot.readHistory.length,snapshot.reads.ok - snapshot.reads.noPath);
+  for (const row of snapshot.readHistory) assert.deepEqual(Object.keys(row).sort(),['id','range','resultSeq']);
   for (const code of scripts.slice(2)) new Script(code);
   await writeFile(input,demoEvents().map(row=>JSON.stringify(row)).join('\n'));
   assert.equal(build(input,out).status,1);

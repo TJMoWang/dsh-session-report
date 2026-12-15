@@ -1,4 +1,19 @@
 // Pure data layer shared by the offline viewer and its Node tests.
+// The history has one result per row. In a comparison, either endpoint can match.
+function matchesRead(row, search, pair = false) {
+  const { resultSeq, previousResultSeq, range } = row;
+  if (search.startsWith('#')) return search === '#' + resultSeq || (pair && search === '#' + previousResultSeq);
+  if (/^l\d/.test(search)) {
+    if (!range) return false;
+    const lines = search.slice(1);
+    if (!/^\d+$/.test(lines)) return lines === range;
+    const [first,last] = range.split('-').map(Number);
+    return first <= Number(lines) && Number(lines) <= last;
+  }
+  return !!range?.includes(search) || String(resultSeq).includes(search) ||
+    (pair && String(previousResultSeq).includes(search));
+}
+
 function activityView(report) {
   const check = ok => { if (!ok) throw Error('活动报告字段缺失或无效。'); };
   const shape = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
@@ -76,7 +91,8 @@ function buildView(report) {
   const validFileId = id => typeof id === 'string' && /^F[1-9]\d*$/.test(id)
     && Number(id.slice(1)) <= report.totals.files;
 
-  shape(report, ['events', 'seeded', 'requests', 'reads', 'compactions', 'totals', 'segments', 'files'], ['repeats', 'changes']);
+  shape(report, ['events', 'seeded', 'requests', 'reads', 'compactions', 'totals', 'segments', 'files'],
+    ['repeats', 'changes', 'readHistory']);
   const { requests, reads, compactions, totals, files: listed, segments, repeats, events } = report;
   check(Array.isArray(repeats), '报告缺少重读明细，请用 --json --repeats 重新生成。');
   check(Array.isArray(listed) && Array.isArray(segments) && integer(events) && typeof report.seeded === 'boolean');
@@ -92,6 +108,8 @@ function buildView(report) {
   check(requests.read + requests.grep + requests.glob + reads.ok + reads.failed + reads.skipped
     + compactions.started + compactions.completed + compactions.failed + compactions.summaries <= events);
   const knownReads = reads.ok - reads.noPath;
+  const history = own(report, 'readHistory') ? new Map() : undefined;
+  if (history) check(hasChanges && Array.isArray(report.readHistory) && report.readHistory.length === knownReads);
   check(totals.files + totals.multipleReads <= knownReads && totals.multipleReads <= totals.files);
   check(reads.noWindow + totals.same + totals.changed <= knownReads && listed.length <= totals.files);
 
@@ -120,12 +138,19 @@ function buildView(report) {
     check(rest >= 0 && rest <= extraReads);
   }
 
+  const buckets = [];
+  let precedingReads = 0;
   for (const [i, s] of segments.entries()) {
     counts(s, ['index', 'startSeq', 'reads', 'same', 'afterCompaction', 'fromPrevious', 'changed']);
     check(s.index === i && (i === 0 ? s.startSeq === 0 : s.startSeq > segments[i - 1].startSeq));
     check(s.same + s.changed <= s.reads && s.fromPrevious <= s.afterCompaction && s.afterCompaction <= s.same);
+    // Each earlier success and completed compaction needed both a start and an end.
+    check(s.startSeq >= 2 * (precedingReads + i));
+    if (i) check(segments[i - 1].reads < s.startSeq - segments[i - 1].startSeq);
+    buckets.push({ direct: [], returning: [], same: 0, changed: 0, delta: 0, evidence: 0, precedingReads });
+    precedingReads += s.reads;
   }
-  check(sum(segments, 'reads') === reads.ok);
+  check(precedingReads === reads.ok && segments.at(-1).reads <= events - segments.at(-1).startSeq);
   for (const key of ['same', 'afterCompaction', 'changed']) check(sum(segments, key) === totals[key]);
   function segmentOf(seq) {
     let left = 0, right = segments.length;
@@ -139,17 +164,22 @@ function buildView(report) {
     return left;
   }
 
+  function checkRange(range) {
+    check(typeof range === 'string' && /^[1-9]\d*-[1-9]\d*$/.test(range));
+    const [a, b] = range.split('-').map(Number);
+    check(integer(a) && integer(b) && a <= b);
+  }
   function parsePair(row) {
     counts(row, ['previousResultSeq', 'resultSeq', 'compactions'],
       ['id', 'range', 'firstEndSeq', 'lastEndSeq'], ['readAfterCompaction']);
-    check(validFileId(row.id) && typeof row.range === 'string' && /^[1-9]\d*-[1-9]\d*$/.test(row.range));
-    const [a, b] = row.range.split('-').map(Number);
-    check(integer(a) && integer(b) && a <= b);
+    check(validFileId(row.id));
+    checkRange(row.range);
     check(row.previousResultSeq > 0 && row.previousResultSeq < row.resultSeq && row.resultSeq < events);
     const from = segmentOf(row.previousResultSeq), to = segmentOf(row.resultSeq);
     check(row.compactions === to - from);
     check(row.firstEndSeq === (from === to ? null : segments[from + 1].startSeq - 1));
     check(row.lastEndSeq === (from === to ? null : segments[to].startSeq - 1));
+    if (history && from < to) check(own(row, 'readAfterCompaction'));
     if (own(row, 'readAfterCompaction')) {
       const n = row.readAfterCompaction;
       check(from < to && integer(n) && n > 0 && n <= segments[to].reads);
@@ -163,7 +193,6 @@ function buildView(report) {
   if (hasChanges) for (const row of report.changes) comparisons.push({ pair:parsePair(row), changed:true });
   comparisons.sort((a,b) => a.pair.resultSeq - b.pair.resultSeq);
   const pairs = [], changes = hasChanges ? [] : undefined;
-  const buckets = segments.map(() => ({ direct: [], returning: [], same: 0, changed: 0, delta: 0, evidence: 0 }));
   const byFile = new Map(), seen = new Map(), latest = new Map();
   for (const { pair, changed } of comparisons) {
     const { id, from, to, previousResultSeq, resultSeq } = pair;
@@ -200,10 +229,60 @@ function buildView(report) {
       if (buckets[to + 1]) buckets[to + 1].delta--;
     }
   }
+  // Pair lists alone cannot reconstruct first reads or returns without a usable range.
+  // With full history, every later return of an exact range must match one pair.
+  if (history) {
+    latest.clear();
+    let previousSeq = 0, nextPair = 0, noWindow = 0;
+    for (const row of report.readHistory) {
+      shape(row, ['id', 'resultSeq', 'range']);
+      const { id, resultSeq, range } = row;
+      check(validFileId(id) && integer(resultSeq) && previousSeq < resultSeq && resultSeq < events);
+      previousSeq = resultSeq;
+      const segment = segmentOf(resultSeq);
+      if (!seen.has(resultSeq)) {
+        seen.set(resultSeq, { segment });
+        buckets[segment].evidence++;
+      }
+      if (!history.has(id)) {
+        check(id === 'F' + (history.size + 1));
+        history.set(id, []);
+      }
+      const entry = { id, resultSeq, range, segment, kind: 'unknown' };
+      if (range === null) {
+        noWindow++;
+      } else {
+        checkRange(range);
+        const key = id + ':' + range;
+        const prior = latest.get(key);
+        if (prior === undefined) {
+          entry.kind = 'first';
+        } else {
+          const match = comparisons[nextPair++];
+          check(match && match.pair.resultSeq === resultSeq && match.pair.previousResultSeq === prior &&
+            match.pair.id === id && match.pair.range === range);
+          entry.kind = match.changed ? 'changed' : 'same';
+          entry.previousResultSeq = prior;
+        }
+        latest.set(key, resultSeq);
+      }
+      history.get(id).push(entry);
+    }
+    check(nextPair === comparisons.length && history.size === totals.files && noWindow === reads.noWindow);
+    let multiple = 0;
+    for (const [id, rows] of history) {
+      if (rows.length > 1) multiple++;
+      const file = files.get(id);
+      if (file) check(rows.length === file.reads && rows.filter(r => r.range === null).length === file.noWindow);
+    }
+    check(multiple === totals.multipleReads);
+  }
   // A position must leave room for every known read before and after it.
   // Reports from older viewers have no positions. Never infer one from a row index.
   let activeSegment = -1, minimum = 0, remainingEvidence = 0, lastPosition;
-  for (const [seq, {segment, order}] of [...seen].sort((a,b) => a[0]-b[0])) {
+  const ordered = history ? report.readHistory.map(r => r.resultSeq) : [...seen.keys()].sort((a,b) => a-b);
+  for (const seq of ordered) {
+    const { segment, order } = seen.get(seq);
     if (segment !== activeSegment) {
       activeSegment = segment;
       minimum = 0;
@@ -212,6 +291,7 @@ function buildView(report) {
     }
     minimum++;
     remainingEvidence--;
+    check(2 * (buckets[segment].precedingReads + segment + (order ?? minimum)) <= seq + 1);
     if (order === undefined) continue;
     const section = segments[segment];
     const end = segment + 1 < segments.length ? segments[segment+1].startSeq - 1 : events;
@@ -255,5 +335,5 @@ function buildView(report) {
       get crossing() { return pairs.filter(pair => pair.from < index && index <= pair.to); },
     });
   }
-  return { boundaries, files, pairs, changes };
+  return { boundaries, files, pairs, changes, history };
 }
