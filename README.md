@@ -4,19 +4,19 @@
 
 同一个文件被打开了好几次，工具读的是新行、改过的文字，还是同一段原文？洄读在本机分析一份会话日志，自动识别格式。
 
-**[下载 Preview 2 离线版](https://github.com/TJMoWang/dsh-session-report/releases/download/v0.1.0-preview.2/dsh-session-report-viewer.zip)** · [版本说明、源码和校验值](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.2) · [反馈试用体验](https://github.com/TJMoWang/dsh-session-report/issues/new?title=%5BPreview%202%5D%20%E8%AF%95%E7%94%A8%E5%8F%8D%E9%A6%88&body=%E8%AF%B7%E5%8F%AA%E6%8F%8F%E8%BF%B0%E6%93%8D%E4%BD%9C%EF%BC%8C%E5%8B%BF%E9%99%84%E7%9C%9F%E5%AE%9E%E6%97%A5%E5%BF%97%E3%80%81%E8%B7%AF%E5%BE%84%E3%80%81%E5%BF%AB%E7%85%A7%E6%88%96%E4%BB%A4%E7%89%8C%E3%80%82%E6%8F%90%E4%BA%A4%E5%90%8E%E5%86%85%E5%AE%B9%E5%85%AC%E5%BC%80%E3%80%82%0A%0A%E4%BD%BF%E7%94%A8%E7%9A%84%E7%A4%BA%E4%BE%8B%E5%92%8C%E6%B5%8F%E8%A7%88%E5%99%A8%E7%89%88%E6%9C%AC%EF%BC%9A%0A%E6%83%B3%E6%9F%A5%E4%BB%80%E4%B9%88%EF%BC%9A%0A%E8%AF%95%E5%88%B0%E4%BA%86%E5%93%AA%E4%B8%80%E6%AD%A5%EF%BC%9A%0A%E7%9C%8B%E5%88%B0%E7%9A%84%E7%BB%93%E6%9E%9C%E5%92%8C%E9%A2%84%E6%9C%9F%E6%9C%89%E4%BD%95%E4%B8%8D%E5%90%8C%EF%BC%9A%0A)
+**[下载 Preview 3 离线版](https://github.com/TJMoWang/dsh-session-report/releases/download/v0.1.0-preview.3/dsh-session-report-viewer.zip)** · [版本说明、源码和校验值](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.3) · [反馈试用体验](https://github.com/TJMoWang/dsh-session-report/issues/new?title=%5BPreview%203%5D%20%E8%AF%95%E7%94%A8%E5%8F%8D%E9%A6%88&body=%E8%AF%B7%E5%8F%AA%E6%8F%8F%E8%BF%B0%E6%93%8D%E4%BD%9C%EF%BC%8C%E5%8B%BF%E9%99%84%E7%9C%9F%E5%AE%9E%E6%97%A5%E5%BF%97%E3%80%81%E8%B7%AF%E5%BE%84%E3%80%81%E5%BF%AB%E7%85%A7%E6%88%96%E4%BB%A4%E7%89%8C%E3%80%82%E6%8F%90%E4%BA%A4%E5%90%8E%E5%86%85%E5%AE%B9%E5%85%AC%E5%BC%80%E3%80%82%0A%0A%E4%BD%BF%E7%94%A8%E7%9A%84%E7%A4%BA%E4%BE%8B%E5%92%8C%E6%B5%8F%E8%A7%88%E5%99%A8%E7%89%88%E6%9C%AC%EF%BC%9A%0A%E6%83%B3%E6%9F%A5%E4%BB%80%E4%B9%88%EF%BC%9A%0A%E8%AF%95%E5%88%B0%E4%BA%86%E5%93%AA%E4%B8%80%E6%AD%A5%EF%BC%9A%0A%E7%9C%8B%E5%88%B0%E7%9A%84%E7%BB%93%E6%9E%9C%E5%92%8C%E9%A2%84%E6%9C%9F%E6%9C%89%E4%BD%95%E4%B8%8D%E5%90%8C%EF%BC%9A%0A)
 
-Preview 2 新增 DeepSeek Harness v4 文件排行，以及 Codex 和 Claude Code 的实验性活动报告。三种格式都能用内置示例体验。
+**Preview 3** 新增术语悬停解释和 DSH 单文件逐次读取明细。可筛选压缩后最先读过的文件，核对相同行段的文字变化，也能看 Codex 混合日志里哪些工具调用补进了合计。
 
 ## 先看一份示例
 
-**本机开发版新增**　从这份源码构建的网页可以查看术语解释，逐次核对 DSH 文件读取、筛选压缩后的读取顺序、查看同行文字变化，还能对照 Codex 的操作记录和工具调用。上面的 Preview 2 下载包尚无这些功能。
+内置 DeepSeek Harness v4、Codex 和 Claude Code 三种合成示例。可以先试一份，再打开自己的日志。
 
 遇到带虚线下划线的术语，悬停、按 Tab 移到词上或轻点，就能看它的含义和用途。按 Esc 收起。按钮仍按原用途操作，也可在「怎么看这份报告」里查术语。
 
 解压离线包，用桌面版 Chrome 或 Edge 打开 `session-report.html`。不需要账号、网络连接或自己的日志。只有源码时，先在工程目录用 Node.js 24 运行 `node build-viewer.mjs`。如需校验下载包，运行 `Get-FileHash .\dsh-session-report-viewer.zip -Algorithm SHA256`，与同一版本的 `SHA256SUMS.txt` 比对。
 
-**一分钟试用**　在 DSH v4 示例里点「文件排行」，搜 `store.ts`。两个同名文件各读了几次？哪一个再次读到了相同文字？点进去，找出一对读取的事件序号。
+**一分钟试用**　在 DSH v4 示例里点「文件排行」，搜 `store.ts`。两个同名文件各读了几次？哪一个再次读到了相同文字？能找出另一个文件的每次读取吗？
 
 <details>
 <summary>展开看答案，再试压缩时间线和另外两种日志</summary>
@@ -26,7 +26,7 @@ Preview 2 新增 DeepSeek Harness v4 文件排行，以及 Codex 和 Claude Code
 3. 「整份会话」每对重读只算一次。跨过 3 次压缩的同一对重读会出现在 3 根柱上，所以不能把柱高相加当作总数。
 4. 切换到 **Codex** 或 **Claude Code** 看活动分布。两份示例都列出两次与 `parser.ts` 有关的活动，Claude Code 示例里有一次请求后来失败了。
 
-开发版中，点 `src/store.ts` 再选「压缩后第 1 次」，可以找到 `#136` 和 `#318`。取消筛选后展开 `#24`，它排在压缩后的第 3 次。切换到「同行已变」，第 219–227 行在 `#13` 和 `#15` 返回了不同文字。
+点 `src/store.ts` 再选「压缩后第 1 次」，可以找到 `#136` 和 `#318`。取消筛选后展开 `#24`，它排在压缩后的第 3 次。切换到「同行已变」，第 219–227 行在 `#13` 和 `#15` 返回了不同文字。
 
 再打开 `test/store.ts`，选「全部读取」。按结果返回顺序可见 `#179`、`#367`、`#369`、`#576`。搜 `L30` 找到包含第 30 行的两次读取，或搜 `#369` 定位发生变化的那次。同样的行号，返回的文字变了，所以同文重读仍是 0 次。
 
@@ -44,9 +44,9 @@ Preview 2 新增 DeepSeek Harness v4 文件排行，以及 Codex 和 Claude Code
 | Codex rollout | 可辨认的读取线索 | 识别结构化读取和部分只含单个路径的 PowerShell `Get-Content` 命令。相对路径需要本次操作明确记录工作目录。 |
 | Claude Code | 按调用编号去重的 `Read` 请求 | 包括后来失败的请求。只列有明确路径的文件，不解析 Bash 或 PowerShell 内部的文件操作。 |
 
-**Codex 混合日志怎样算**　开发版内置示例有 12 条日志。2 个已记录动作分别是读取和编辑。第一次读取的调用编号与操作对应，计一次。另一次读取同一文件，调用编号不同且有结果，补计一次。于是活动合计为 3，其中读取线索 2 条。另一个尚未返回结果的读取请求没有加入合计。
+**Codex 混合日志怎样算**　内置示例有 12 条日志。2 个已记录动作分别是读取和编辑。第一次读取的调用编号与操作对应，计一次。另一次读取同一文件，调用编号不同且有结果，补计一次。于是活动合计为 3，其中读取线索 2 条。另一个尚未返回结果的读取请求没有加入合计。
 
-开发版先统计 `item_completed` 中的操作，一条命令可以拆成多个动作。遇到 `response_item` 中的直接工具调用，会先核对 `call_id` 和活动类别。操作上有 `call_id` 时优先用它，否则尝试匹配操作的 `id`。仅在有明确调用编号、已有结果或终态且能排除重复时补计。失败和取消也可能有终态。
+先统计 `item_completed` 中的操作，一条命令可以拆成多个动作。遇到 `response_item` 中的直接工具调用，会先核对 `call_id` 和活动类别。操作上有 `call_id` 时优先用它，否则尝试匹配操作的 `id`。仅在有明确调用编号、已有结果或终态且能排除重复时补计。失败和取消也可能有终态。
 
 混合报告的 `basis` 为 `mixed`，`reconciliation` 中的 `recorded + added` 等于活动合计。其余四项按调用统计，分别是同号已计、外层调度（一次 `exec` 可包含多个操作）、无法核对、缺结束记录。编号缺失或冲突、同类操作无法可靠配对时，相关调用可能留在“无法核对”。复合命令、脚本里的路径也可能无法识别。
 
@@ -89,7 +89,7 @@ node .\session-report.mjs .\example.claude.jsonl --paths
 
 ## DSH 怎样算一次重读
 
-开发版的 `--json --repeats` 会在 `readHistory` 中按返回顺序列出所有有路径的成功读取，包括榜单之外的文件。每条只含文件编号 `id`、结果事件序号 `resultSeq` 和行段 `range`（无法比较时为 `null`）。缺路径的成功读取计入总数，无法归到单个文件。含新字段的 JSON 请用新版查看。
+`--json --repeats` 会在 `readHistory` 中按返回顺序列出所有有路径的成功读取，包括榜单之外的文件。每条只含文件编号 `id`、结果事件序号 `resultSeq` 和行段 `range`（无法比较时为 `null`）。缺路径的成功读取计入总数，无法归到单个文件。含新字段的 JSON 请用新版查看。
 
 同文重读放在 `repeats`，同行已变放在 `changes`。两组明细均不附文字或摘要值。只能确认两次返回的文字有差异，无法判断谁在何时编辑了文件。旧报告保留原有统计，缺少的事件序号和读取顺序可重开原日志补算。
 

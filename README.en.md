@@ -4,19 +4,19 @@
 
 Did the agent read new lines, see an edit, or retrieve the same text again? Open one local session log and the viewer detects its format automatically.
 
-**[Download the Preview 2 viewer](https://github.com/TJMoWang/dsh-session-report/releases/download/v0.1.0-preview.2/dsh-session-report-viewer.zip)** · [Release notes, source and checksums](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.2) · [Share demo feedback](https://github.com/TJMoWang/dsh-session-report/issues/new?title=%5BPreview%202%5D%20Demo%20feedback&body=This%20issue%20will%20be%20public.%20Keep%20logs%2C%20paths%2C%20snapshots%20and%20tokens%20private.%0A%0ADemo%20and%20browser%20version%0A%0AWhat%20I%20wanted%20to%20find%0A%0ASteps%20I%20tried%0A%0AWhat%20I%20saw%20and%20what%20I%20expected%0A)
+**[Download the Preview 3 viewer](https://github.com/TJMoWang/dsh-session-report/releases/download/v0.1.0-preview.3/dsh-session-report-viewer.zip)** · [Release notes, source and checksums](https://github.com/TJMoWang/dsh-session-report/releases/tag/v0.1.0-preview.3) · [Share demo feedback](https://github.com/TJMoWang/dsh-session-report/issues/new?title=%5BPreview%203%5D%20Demo%20feedback&body=This%20issue%20will%20be%20public.%20Keep%20logs%2C%20paths%2C%20snapshots%20and%20tokens%20private.%0A%0ADemo%20and%20browser%20version%0A%0AWhat%20I%20wanted%20to%20find%0A%0ASteps%20I%20tried%0A%0AWhat%20I%20saw%20and%20what%20I%20expected%0A)
 
-Preview 2 adds file rankings for DeepSeek Harness v4 and experimental activity reports for Codex and Claude Code. All three formats have built-in demos.
+**Preview 3** adds term explanations and a complete read history for each DSH file. Filter the first reads after compaction, compare text changes on the same lines and see which tool calls contribute to mixed Codex totals.
 
 ## Try the viewer
 
-**Development build** — Rebuild the viewer from this source to look up terms, inspect every read of a DSH file, filter rereads by position after compaction, compare changed results and reconcile Codex actions with tool calls. The Preview 2 download above predates these features.
+Try the built-in DeepSeek Harness v4, Codex and Claude Code demos before opening your own log.
 
 Hover over a term with a dashed underline, focus it with Tab or tap it to learn what it means and how to use it. Press Esc to dismiss the explanation. Buttons keep their usual actions. You can also look up terms in **How to read this report**.
 
 Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and select **English**. Try it offline without an account or your own logs. With the source bundle, first run `node build-viewer.mjs` in the project directory using Node.js 24. To check a downloaded archive, compare its SHA-256 digest with `SHA256SUMS.txt` from the same release.
 
-**One-minute challenge** — In the DSH v4 demo, open **File ranking** and search for `store.ts`. How often did the agent read each file? Which one returned identical text again? Select it and find the event numbers for one pair of reads.
+**One-minute challenge** — In the DSH v4 demo, open **File ranking** and search for `store.ts`. How often did the agent read each file? Which one returned identical text again? Can you find every read of the other file?
 
 <details>
 <summary>Check your answer and explore the timeline and other demos</summary>
@@ -26,7 +26,7 @@ Unzip the viewer, open `session-report.html` in desktop Chrome or Edge and selec
 3. **Full session** counts each pair once. A pair spanning three compactions appears in three timeline bars, so adding bar heights would overcount rereads.
 4. Switch **Demo** to **Codex** or **Claude Code** to explore activity. Both examples show two operations involving `parser.ts`. In the Claude Code example, one request later failed.
 
-In the development build, select `src/store.ts` and **First after compaction** to see `#136` and `#318`. Clear the filter and expand `#24` to see a third read after compaction. Select **Changed** to find lines 219–227 at `#13` and `#15`.
+Select `src/store.ts` and **First after compaction** to see `#136` and `#318`. Clear the filter and expand `#24` to see a third read after compaction. Select **Changed** to find lines 219–227 at `#13` and `#15`.
 
 Open `test/store.ts` and choose **All reads** to see `#179`, `#367`, `#369` and `#576` in return order. Search for `L30` to find both reads covering line 30 or `#369` to locate the changed result. The text changed for those lines, so the identical reread count stays at zero.
 
@@ -44,9 +44,9 @@ Choose **Full session** on the **Compaction timeline** to switch between 93 iden
 | Codex rollout | Identifiable read hints | Recognizes structured reads and some single-path PowerShell `Get-Content` commands. Relative paths require a working directory recorded on the action. |
 | Claude Code | `Read` requests deduplicated by call ID | Includes requests that later failed. Lists identifiable paths and does not inspect commands inside Bash or PowerShell. |
 
-**Mixed Codex logs** — The development demo has 12 records. Two actions describe a read and an edit. The first read also appears as a call with the same ID, so it counts once. Another call reads the same path with a distinct ID and a result. Adding this call brings the total to 3 entries, including 2 read hints. A pending read stays outside the total.
+**Mixed Codex logs** — The built-in demo has 12 records. Two actions describe a read and an edit. The first read also appears as a call with the same ID, so it counts once. Another call reads the same path with a distinct ID and a result. Adding this call brings the total to 3 entries, including 2 read hints. A pending read stays outside the total.
 
-The development build counts actions in `item_completed` first. One command can contain multiple actions. Direct calls in `response_item` are checked against compatible action categories using `call_id`, falling back to the item's `id` when the item lacks a call ID. Only distinct direct calls with a call ID and a result or terminal status are added. Failures and cancellations can have a terminal status.
+The viewer counts actions in `item_completed` first. One command can contain multiple actions. Direct calls in `response_item` are checked against compatible action categories using `call_id`, falling back to the item's `id` when the item lacks a call ID. Only distinct direct calls with a call ID and a result or terminal status are added. Failures and cancellations can have a terminal status.
 
 Mixed reports use `basis: "mixed"`. In `reconciliation`, `recorded + added` equals the activity total. The other four counts describe calls left out of that sum. These include matched calls, wrappers (one `exec` may contain several actions), unresolved calls and calls with no end record. Missing or conflicting IDs and unpaired actions of a compatible type can leave calls unresolved. Compound commands and scripts can hide file paths.
 
@@ -89,7 +89,7 @@ The small DSH fixture `example.jsonl` reads line 1, then line 2, then line 1 aga
 
 ## How DSH counts rereads
 
-In the development build, `--json --repeats` includes `readHistory` for all successful reads with known paths, in return order, even for files outside the ranking. Each entry contains only the file ID (`id`), result event number (`resultSeq`) and line range (`range`, or `null` if unavailable for comparison). Successful reads without paths count toward the total but cannot be assigned to a file. Use the new viewer for JSON with these fields.
+`--json --repeats` includes `readHistory` for all successful reads with known paths, in return order, even for files outside the ranking. Each entry contains only the file ID (`id`), result event number (`resultSeq`) and line range (`range`, or `null` if unavailable for comparison). Successful reads without paths count toward the total but cannot be assigned to a file. Use the new viewer for JSON with these fields.
 
 The report lists identical results in `repeats` and changed results in `changes`. Both lists omit text and digests. A change indicates a difference between results. It cannot identify who edited the file or when. Older reports retain their counts. Reopen the original log to recover missing event numbers or read positions.
 
